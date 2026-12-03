@@ -28,7 +28,6 @@ struct PointCloudMotion {
     float centerXPc = 8178.0f, centerZPc = -20.8f; // Galactic Center, heliocentric
     float v0Kms = 229.0f, slopeKmsPerKpc = -1.7f, coreRadiusPc = 800.0f;
     float armOmega = 0.0f, barOmega = 0.0f; // rad/Myr
-    float youngLifeMyr = 40.0f;
 };
 
 class Renderer {

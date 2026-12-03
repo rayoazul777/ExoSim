@@ -24,14 +24,17 @@ were no release tags at the time). The README describes only the
   The control window says how many planets in the system are real
   versus illustrative.
 - **The Galaxy turns.** "Galactic time" plays the Milky Way's rotation:
-  - Stars follow the rotation curve (229 km/s at the Sun, Eilers et
-    al. 2019).
-  - The arms are a density wave turning at 28.2 km/s/kpc (Dias et
-    al. 2019): young blue stars are born in them, drift out and fade.
+  - Disk stars follow the rotation curve (229 km/s at the Sun, Eilers
+    et al. 2019).
+  - The arms are a density wave turning rigidly at 28.2 km/s/kpc (Dias
+    et al. 2019), so they keep their shape while stars pass through.
   - The bar turns at 39 km/s/kpc.
-  - The Sun and the real hosts orbit (one galactic year is 219 Myr).
+  - The Sun's neighborhood of real stars orbits as one piece (one
+    galactic year is 219 Myr); the camera rides along with it.
+  - Rotation runs only with the whole Galaxy in view and eases to a stop
+    as you zoom in.
   - All of it is animated in the vertex shader, and the C++ reference
-    is tested (GAL-23...29).
+    is tested (GAL-23...30).
 - **Sgr A*, ray-traced, in the style of Interstellar's Gargantua.**
   - Every pixel's light ray is integrated along a Schwarzschild null
     geodesic, so the disk is lensed over and under the shadow, with a

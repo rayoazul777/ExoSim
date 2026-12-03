@@ -55,25 +55,26 @@ struct ModelPoint {
     glm::vec4 rgba;
     float sizePx;
     MotionKind kind = MotionKind::Static;
-    float seed = 0.0f; // [0,1): an arm star's age at t = 0, as a fraction of kYoungLifeMyr
+    float seed = 0.0f; // [0,1) per-point random number (reserved for shader effects)
 };
 // Deterministic synthetic star field tracing the model (disk + arms + bar + bulge).
 std::vector<ModelPoint> GenerateModel(int count, std::uint32_t seed);
 
 // ---- Galactic rotation ----------------------------------------------------
-// The Galaxy turns clockwise seen from the NGP. Stars follow the rotation
-// curve (differential rotation: inner stars lap outer ones), while the
-// spiral arms and the bar are density waves - patterns that turn rigidly at
-// their own pattern speeds - so the arms never wind up. Young blue stars are
-// born in an arm, orbit at the local circular speed, drift out of it and
-// fade within a few tens of Myr. The same formulas run in the GPU vertex
-// shader (Renderer kCloudVS); these C++ versions are the tested reference.
+// The Galaxy turns clockwise seen from the NGP. Disk and bulge stars follow
+// the rotation curve (differential rotation: inner stars lap outer ones),
+// while the spiral arms and the bar are density waves - patterns that turn
+// rigidly at their own pattern speeds - so the arms never wind up. The arm
+// points trace the pattern (like the gas and young stars that light real
+// arms up). The real stars (exoplanet hosts, Hipparcos) are carried with the
+// Sun as one rigid neighborhood, so a zoomed-in view never falls apart.
+// The same formulas run in the GPU vertex shader (Renderer kCloudVS); these
+// C++ versions are the tested reference.
 constexpr double kCircularSpeedSunKms = 229.0; // Eilers et al. 2019
 constexpr double kRotationCurveSlope = -1.7; // km/s per kpc beyond R0 (Eilers et al. 2019)
 constexpr double kCoreRadiusPc = 800.0; // inner rise of the curve (bulge region), model
 constexpr double kArmPatternKmsKpc = 28.2; // spiral pattern speed (Dias et al. 2019)
 constexpr double kBarPatternKmsKpc = 39.0; // bar pattern speed (Portail et al. 2017)
-constexpr double kYoungLifeMyr = 40.0; // how long an arm-born star is drawn
 constexpr double kKmsToPcPerMyr = 1.02271216; // 1 km/s in pc/Myr
 
 double CircularSpeedKms(double galactocentricRadiusPc);
@@ -89,6 +90,9 @@ glm::dvec3 AnimatedPosition(const ModelPoint& p, double tMyr, double* alphaMul =
 glm::dvec3 RotateAboutCenter(const glm::dvec3& helioPc, double angleRad);
 // The Sun's position at tMyr (it orbits the center; heliocentric frame of today).
 glm::dvec3 SunPositionAt(double tMyr);
+// A real star (or any point of today's solar neighborhood) carried rigidly
+// with the Sun to tMyr.
+glm::dvec3 WithSunAt(const glm::dvec3& todayPc, double tMyr);
 
 // An exoplanet host star with a measured distance.
 struct Host {

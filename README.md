@@ -140,7 +140,7 @@ console states which one.
 - **Fly the mission:** the Flight Director window shows mission elapsed time, phase, the next event, live telemetry and the sequence of events. Click the rocket (or "Follow spacecraft") to ride along. Time warp runs from 1× (real time) to 10 days/s; with "warp to events" on, the clock stops at launch and again at the start of the landing.
 - **Watch the landing:** at arrival (or with "Skip ahead to the landing") the Landing view opens. It plays entry, parachutes and powered descent in real time, with telemetry, strip charts and limit monitors. Drag to orbit the chase camera; scroll to zoom. Both windows can export telemetry as CSV.
 - **Trajectory design:** "Porkchop plot" maps transfer cost over launch and arrival dates; click any cell to fly that transfer. "Gravity assists" plans Earth–Jupiter–Saturn and other flyby chains, with sphere-of-influence entry and exit on the timeline.
-- **Milky Way map:** "Milky Way map" in the control window. Scroll to zoom at the cursor (1 pc to 80 kpc); drag to pan (2-D) or orbit (3-D); right-drag pans in both. Search for a host star, click one to see its distance and Galactic coordinates, and "Open system" to fly there. "Galactic time" plays the Galaxy's rotation (5 Myr per second by default, negative to run it backward); the camera rides along with whatever it's centered on.
+- **Milky Way map:** "Milky Way map" in the control window. Scroll to zoom at the cursor (1 pc to 80 kpc); drag to pan (2-D) or orbit (3-D); right-drag pans in both. Search for a host star, click one to see its distance and Galactic coordinates, and "Open system" to fly there. "Galactic time" plays the Galaxy's rotation (5 Myr per second by default, negative to run it backward). It runs with the whole Galaxy in view and pauses as you zoom in; the camera rides along with the solar neighborhood, so a star you've centered stays centered.
 - **Sgr A*:** "Visit Sgr A*", click the Galactic Center, or keep scrolling into it. Drag to orbit, scroll to move closer; "Doppler beaming" switches from the film's symmetric look to the physically brighter approaching side.
 - **Record and replay:** "Record" in the Session window saves your inputs to `recordings/`; run with `--replay <file>` to watch it again, or `--verify-replay <file>` to check headlessly that it reproduces the same final state.
 - **Settings:** copy `exosim.example.json` to `exosim.json` next to the exe to set the window size, data and output folders, default speed and logging. Unknown keys or bad values are reported and ignored.
@@ -164,11 +164,12 @@ by a faint, hot, thick flow (the panel says so).*
 
 ![The Milky Way today and 120 million years later](docs/images/galaxy_rotation.png)
 
-*Today (left) and 120 million years later (right). Stars follow the
-rotation curve, so the inner disk laps the outer; the arms turn as a
-slower rigid pattern (28 km/s/kpc) and keep their shape; the bar turns
-faster (39 km/s/kpc). The real exoplanet hosts near the Sun ride along,
-slowly shearing apart.*
+*Today (left) and 120 million years later (right). The arms turn as a
+rigid wave pattern (28 km/s/kpc) and keep their shape while the disk's
+stars, on the rotation curve, pass through them; the bar turns faster
+(39 km/s/kpc). The Sun's neighborhood of real exoplanet hosts rides
+along in one piece. Rotation runs only with the whole Galaxy in view
+and pauses as you zoom in.*
 
 ### The Milky Way map (0.8)
 
@@ -301,7 +302,7 @@ that CHANGELOG section. `0.x` versions are marked as pre-releases.
   - Entry: ballistic, or full lift-up on Mars, not guided bank-angle control.
   - Vehicles: parameters are representative of a class, not exact.
 - **Exoplanet phases need an epoch.** Planets with a published transit or periastron time are placed correctly (re-fetch the data to get those columns). The rest stay illustrative, and period uncertainty means the phase drifts slowly away from the reference epoch.
-- **The Milky Way is a model.** Host positions are real; the disk, bar, bulge and arms are a smooth model fitted to measured arm crossings, and the far side of the Galaxy is poorly known. Rotation is circular orbits on the rotation curve: no epicycles or vertical oscillation, and hosts' own space velocities are ignored.
+- **The Milky Way is a model.** Host positions are real; the disk, bar, bulge and arms are a smooth model fitted to measured arm crossings, and the far side of the Galaxy is poorly known. Rotation is circular orbits on the rotation curve: no epicycles or vertical oscillation. The real stars move with the Sun as one rigid neighborhood, so their own space velocities and differential rotation within a few kpc are ignored.
 - **The black hole is Schwarzschild, styled like the film.** Spin (Kerr) isn't modeled, and the bright thin disk is artistic; Sgr A*'s real accretion flow is faint, hot and thick.
 - **Not flight software.** See [Requirements → Out of scope](docs/REQUIREMENTS.md#out-of-scope).
 

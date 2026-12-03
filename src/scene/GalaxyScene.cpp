@@ -53,14 +53,7 @@ glm::dmat4 GalaxyScene::aboutCenter(double angleRad) {
            glm::translate(glm::dmat4(1.0), -gc);
 }
 
-glm::dvec3 GalaxyScene::hostPositionAt(size_t i, double tMyr) const {
-    Galaxy::ModelPoint p{};
-    p.posPc = glm::vec3(m_hosts[i].posPc);
-    p.kind = Galaxy::MotionKind::Disk;
-    glm::dvec3 moved = Galaxy::AnimatedPosition(p, tMyr);
-    // Keep full double precision at t = 0 (the float round trip would blur nearby hosts).
-    return tMyr == 0.0 ? m_hosts[i].posPc : moved;
-}
+glm::dvec3 GalaxyScene::hostPositionAt(size_t i, double tMyr) const { return Galaxy::WithSunAt(m_hosts[i].posPc, tMyr); }
 
 float GalaxyScene::ModelAlpha(double d) { return smoothstep(250.0, 2500.0, d); }
 float GalaxyScene::LocalStarAlpha(double d) { return 1.0f - smoothstep(600.0, 5000.0, d); }
@@ -87,8 +80,8 @@ void GalaxyScene::ensureBuilt(AppContext& ctx) {
         params.emplace_back(static_cast<float>(p.kind), p.seed);
     }
     r.uploadPointCloud(kSlotModel, pos, col, size, params);
-    // Real stars (hosts, Hipparcos) orbit like disk stars: circular orbits at the local circular speed.
-    const glm::vec2 diskParams(static_cast<float>(Galaxy::MotionKind::Disk), 0.0f);
+    // Real stars (hosts, Hipparcos) are static here and drawn in the Sun's
+    // rotating frame (m_sunFrame), so the neighborhood moves as one piece.
 
     m_hosts = Galaxy::LoadHosts(ctx.dataDir + "/exoplanets.json",
                                 {ctx.dataDir + "/stellar_hosts.json", ctx.dataDir + "/host_distances.json"}, &m_hostStats);
@@ -102,7 +95,7 @@ void GalaxyScene::ensureBuilt(AppContext& ctx) {
         col.emplace_back(glm::mix(c, glm::vec3(1.0f), 0.25f), 0.95f);
         size.push_back(3.0f + 1.0f * static_cast<float>(std::min(h.planets - 1, 4)));
     }
-    r.uploadPointCloud(kSlotHosts, pos, col, size, std::vector<glm::vec2>(pos.size(), diskParams));
+    r.uploadPointCloud(kSlotHosts, pos, col, size);
 
     pos.clear();
     col.clear();
@@ -113,7 +106,7 @@ void GalaxyScene::ensureBuilt(AppContext& ctx) {
         size.push_back(std::clamp(4.0f - 0.35f * static_cast<float>(s.vmag), 1.2f, 4.5f));
     }
     m_localCount = static_cast<int>(pos.size());
-    r.uploadPointCloud(kSlotLocal, pos, col, size, std::vector<glm::vec2>(pos.size(), diskParams));
+    r.uploadPointCloud(kSlotLocal, pos, col, size);
 
     for (const auto& arm : Galaxy::Arms()) {
         std::vector<glm::vec3> line;
@@ -140,7 +133,6 @@ void GalaxyScene::render(AppContext& ctx) {
     motion.coreRadiusPc = static_cast<float>(Galaxy::kCoreRadiusPc);
     motion.armOmega = static_cast<float>(Galaxy::PatternSpeedRadPerMyr(Galaxy::kArmPatternKmsKpc));
     motion.barOmega = static_cast<float>(Galaxy::PatternSpeedRadPerMyr(Galaxy::kBarPatternKmsKpc));
-    motion.youngLifeMyr = static_cast<float>(Galaxy::kYoungLifeMyr);
     m_sunFrame = aboutCenter(-Galaxy::AngularSpeedRadPerMyr(Galaxy::kSunToCenterPc) * g.timeMyr);
     m_armFrame = aboutCenter(-Galaxy::PatternSpeedRadPerMyr(Galaxy::kArmPatternKmsKpc) * g.timeMyr);
     const glm::mat4 vpSun(m_viewProj * m_sunFrame), vpArm(m_viewProj * m_armFrame);
@@ -170,8 +162,8 @@ void GalaxyScene::render(AppContext& ctx) {
         }
     }
 
-    if (g.showLocal) r.renderPointCloud(kSlotLocal, vp, 1.0f, LocalStarAlpha(g.distance) * 0.85f, true, motion);
-    if (g.showHosts) r.renderPointCloud(kSlotHosts, vp, g.distance > 20000.0 ? 0.8f : 1.0f, 1.0f, false, motion);
+    if (g.showLocal) r.renderPointCloud(kSlotLocal, vpSun, 1.0f, LocalStarAlpha(g.distance) * 0.85f, true);
+    if (g.showHosts) r.renderPointCloud(kSlotHosts, vpSun, g.distance > 20000.0 ? 0.8f : 1.0f, 1.0f, false);
 }
 
 void GalaxyScene::drawOverlay(AppContext& ctx) {

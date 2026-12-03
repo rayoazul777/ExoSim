@@ -49,13 +49,13 @@ void DrawGalaxyPanel(AppContext& ctx) {
     ImGui::Text("Field width: %s", widthLabel(g.fieldWidthPc(aspect)).c_str());
     if (ImGui::SmallButton("Whole Galaxy")) g.flyTo(glm::dvec3(Galaxy::kSunToCenterPc, 0.0, 0.0), 42000.0);
     ImGui::SameLine();
-    if (ImGui::SmallButton("Solar neighborhood")) g.flyTo(glm::dvec3(0.0), 60.0);
+    if (ImGui::SmallButton("Solar neighborhood")) g.flyTo(Galaxy::SunPositionAt(g.timeMyr), 60.0);
     ImGui::SameLine();
     if (ImGui::SmallButton("Visit Sgr A*")) ctx.view.mode = ViewMode::BlackHole;
     ImGui::SameLine();
     if (ImGui::SmallButton("Kepler field")) {
         // Kepler's field (Cygnus-Lyra, l ~ 76 deg, b ~ +13.5 deg): most hosts at 0.3-1.5 kpc.
-        g.flyTo(Galaxy::GalacticToCartesian(76.3, 13.5, 700.0), 2500.0);
+        g.flyTo(Galaxy::WithSunAt(Galaxy::GalacticToCartesian(76.3, 13.5, 700.0), g.timeMyr), 2500.0);
     }
     ImGui::TextDisabled("Scroll: zoom at cursor. Drag: %s. Right-drag: pan.", g.topDown ? "pan" : "orbit");
 
@@ -75,8 +75,10 @@ void DrawGalaxyPanel(AppContext& ctx) {
         ImGui::SameLine();
         ImGui::SetNextItemWidth(150);
         ImGui::SliderFloat("Myr/s", &g.myrPerSecond, -50.0f, 50.0f, "%.1f");
-        ImGui::TextDisabled("Sun: 229 km/s, one orbit per %.0f Myr. Arms turn slower", gy);
-        ImGui::TextDisabled("(28 km/s/kpc) - stars flow through them, so they never wind up.");
+        if (g.playing && g.rotationRate() < 0.05)
+            ImGui::TextDisabled("(rotation pauses while zoomed in - zoom out to see it turn)");
+        ImGui::TextDisabled("Sun: 229 km/s, one orbit per %.0f Myr. The arms are a wave", gy);
+        ImGui::TextDisabled("turning slower (28 km/s/kpc), so stars pass through them.");
     }
     ImGui::Separator();
     ImGui::Checkbox("Exoplanet hosts", &g.showHosts);
@@ -108,7 +110,7 @@ void DrawGalaxyPanel(AppContext& ctx) {
             std::snprintf(lbl, sizeof lbl, "%s  (%.0f pc)##h%zu", hosts[i].name.c_str(), hosts[i].distPc, i);
             if (ImGui::Selectable(lbl, g.selected == static_cast<int>(i))) {
                 g.selected = static_cast<int>(i);
-                g.flyTo(hosts[i].posPc, std::clamp(hosts[i].distPc * 0.25, 15.0, 3000.0));
+                g.flyTo(Galaxy::WithSunAt(hosts[i].posPc, g.timeMyr), std::clamp(hosts[i].distPc * 0.25, 15.0, 3000.0));
             }
         }
         if (shown == 0) ImGui::TextDisabled("(no host with a measured distance matches)");
@@ -126,7 +128,8 @@ void DrawGalaxyPanel(AppContext& ctx) {
             ImGui::Text("   Teff: %.0f K", h.teffK);
         }
         ImGui::Text("Galactocentric radius: %.2f kpc", Galaxy::GalactocentricRadiusPc(h.posPc) / 1000.0);
-        if (ImGui::SmallButton("Center")) g.flyTo(h.posPc, std::min(g.distance, std::max(15.0, h.distPc * 0.25)));
+        if (ImGui::SmallButton("Center"))
+            g.flyTo(Galaxy::WithSunAt(h.posPc, g.timeMyr), std::min(g.distance, std::max(15.0, h.distPc * 0.25)));
         ImGui::SameLine();
         if (h.systemIndex >= 0) {
             if (ImGui::SmallButton("Open system")) {

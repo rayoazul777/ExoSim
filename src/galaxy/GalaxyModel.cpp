@@ -103,7 +103,7 @@ std::vector<ModelPoint> GenerateModel(int count, std::uint32_t seed) {
             float young = static_cast<float>(U(rng));
             p.rgba = glm::vec4(glm::mix(armBlue, diskWhite, young * 0.5f), 0.55f);
             p.sizePx = 1.4f + 1.6f * static_cast<float>(U(rng) * U(rng));
-            p.kind = arm.spur || U(rng) < 0.35 ? MotionKind::Disk : MotionKind::ArmYoung; // old arm stars just orbit
+            p.kind = U(rng) < 0.15 ? MotionKind::Disk : MotionKind::ArmYoung; // a few older arm stars just orbit
             p.seed = static_cast<float>(U(rng));
         } else if (u < 0.85) {
             // Exponential disk (scale length 2.6 kpc, height 300 pc).
@@ -238,9 +238,11 @@ glm::dvec3 RotateAboutCenter(const glm::dvec3& p, double ang) {
     return {kSunToCenterPc + c * gx - s * gy, s * gx + c * gy, p.z};
 }
 
-glm::dvec3 SunPositionAt(double tMyr) {
-    return RotateAboutCenter(glm::dvec3(0.0), -AngularSpeedRadPerMyr(kSunToCenterPc) * tMyr);
+glm::dvec3 WithSunAt(const glm::dvec3& p, double tMyr) {
+    return RotateAboutCenter(p, -AngularSpeedRadPerMyr(kSunToCenterPc) * tMyr);
 }
+
+glm::dvec3 SunPositionAt(double tMyr) { return WithSunAt(glm::dvec3(0.0), tMyr); }
 
 glm::dvec3 AnimatedPosition(const ModelPoint& p, double tMyr, double* alphaMul) {
     const glm::dvec3 pos(p.posPc);
@@ -249,14 +251,8 @@ glm::dvec3 AnimatedPosition(const ModelPoint& p, double tMyr, double* alphaMul) 
     switch (p.kind) {
         case MotionKind::Static: return pos;
         case MotionKind::Bar: return RotateAboutCenter(pos, -PatternSpeedRadPerMyr(kBarPatternKmsKpc) * tMyr);
-        case MotionKind::ArmYoung: {
-            // Born at t_b = t - age where the arm pattern then stood; since then
-            // orbiting at Omega(R). Clockwise, so angles decrease.
-            const double L = kYoungLifeMyr, age = std::fmod(std::fmod(p.seed * L + tMyr, L) + L, L);
-            if (alphaMul) *alphaMul = std::exp(-age / (0.4 * L)) * std::min(1.0, age / 2.0);
-            const double ang = -PatternSpeedRadPerMyr(kArmPatternKmsKpc) * (tMyr - age) - AngularSpeedRadPerMyr(R) * age;
-            return RotateAboutCenter(pos, ang);
-        }
+        // Arm tracers turn with the spiral pattern (clockwise: angles decrease).
+        case MotionKind::ArmYoung: return RotateAboutCenter(pos, -PatternSpeedRadPerMyr(kArmPatternKmsKpc) * tMyr);
         case MotionKind::Disk:
         case MotionKind::Bulge: return RotateAboutCenter(pos, -AngularSpeedRadPerMyr(R) * tMyr);
     }

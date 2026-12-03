@@ -527,7 +527,7 @@ uniform float uAlpha;
 uniform float uTimeMyr;
 uniform vec2 uCenter; // Galactic Center (x, z), heliocentric pc
 uniform vec3 uCurve;  // v0 (km/s), slope (km/s/kpc), core radius (pc)
-uniform vec3 uPattern; // arm pattern speed, bar pattern speed (rad/Myr), young-star life (Myr)
+uniform vec3 uPattern; // arm pattern speed, bar pattern speed (rad/Myr), unused
 out vec4 vColor;
 const float KMS_TO_PC_MYR = 1.02271216;
 float omegaAt(float R) {
@@ -543,7 +543,6 @@ vec2 rotateAboutCenter(vec2 p, float a) {
 }
 void main() {
     vec3 p = aPos;
-    float alphaMul = 1.0, sizeMul = 1.0;
     int kind = int(aParams.x + 0.5);
     if (kind != 0) {
         float R = length(vec2(p.x - uCenter.x, p.y));
@@ -551,20 +550,15 @@ void main() {
         if (kind == 3) {
             ang = -uPattern.y * uTimeMyr; // bar: rigid
         } else if (kind == 2) {
-            // Born in the arm pattern `age` Myr ago, orbiting at Omega(R) since.
-            float L = uPattern.z;
-            float age = mod(aParams.y * L + uTimeMyr, L);
-            alphaMul = exp(-age / (0.4 * L)) * min(1.0, age / 2.0);
-            sizeMul = 1.0 + 0.6 * exp(-age / (0.2 * L)); // the youngest are the brightest
-            ang = -uPattern.x * (uTimeMyr - age) - omegaAt(R) * age;
+            ang = -uPattern.x * uTimeMyr; // arm tracers: the spiral pattern, rigid
         } else {
             ang = -omegaAt(R) * uTimeMyr; // disk and bulge: differential rotation
         }
         p.xy = rotateAboutCenter(p.xy, ang);
     }
     gl_Position = uViewProj * vec4(p, 1.0);
-    gl_PointSize = max(aSize * uSizeScale * sizeMul, 1.0);
-    vColor = vec4(aColor.rgb, aColor.a * uAlpha * alphaMul);
+    gl_PointSize = max(aSize * uSizeScale, 1.0);
+    vColor = vec4(aColor.rgb, aColor.a * uAlpha);
 }
 )";
 
@@ -1379,7 +1373,7 @@ void Renderer::renderPointCloud(int slot, const glm::mat4& viewProj, float sizeS
     glUniform1f(glGetUniformLocation(m_cloudShader, "uTimeMyr"), m.timeMyr);
     glUniform2f(glGetUniformLocation(m_cloudShader, "uCenter"), m.centerXPc, m.centerZPc);
     glUniform3f(glGetUniformLocation(m_cloudShader, "uCurve"), m.v0Kms, m.slopeKmsPerKpc, m.coreRadiusPc);
-    glUniform3f(glGetUniformLocation(m_cloudShader, "uPattern"), m.armOmega, m.barOmega, m.youngLifeMyr);
+    glUniform3f(glGetUniformLocation(m_cloudShader, "uPattern"), m.armOmega, m.barOmega, 0.0f);
     glBindVertexArray(m_cloudVao[slot]);
     glDrawArrays(GL_POINTS, 0, m_cloudCount[slot]);
     glBindVertexArray(0);

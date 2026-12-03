@@ -69,6 +69,11 @@ struct GalaxyView {
     void flyTo(const glm::dvec3& pc, double distancePc);
     void update(float dt); // eases toward flyTo goals
     double fieldWidthPc(double aspect) const { return 2.0 * distance * kTanHalfFov * aspect; }
+    // 0 when zoomed in on the neighborhood, 1 with the whole Galaxy in view.
+    double rotationRate() const {
+        const double t = std::clamp((distance - 9000.0) / (22000.0 - 9000.0), 0.0, 1.0);
+        return t * t * (3.0 - 2.0 * t);
+    }
 };
 
 // Sgr A* close-up: an orbiting camera around the ray-traced black hole, in

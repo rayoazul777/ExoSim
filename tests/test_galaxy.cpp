@@ -192,28 +192,28 @@ static void testRotation() {
     double d0 = glm::distance(glm::dvec3(p1.posPc), glm::dvec3(p2.posPc));
     double d1 = glm::distance(AnimatedPosition(p1, 77.0), AnimatedPosition(p2, 77.0));
     check("GAL-27", "Bar rotates rigidly (separation of two bar points after 77 Myr)", d0, d1, 1e-6, "pc", "density-wave bar");
-    // Density waves don't wind up: young arm stars stay near the pattern-rotated arm.
+    // Density waves don't wind up: arm tracers stay on the pattern-rotated
+    // arm, while disk stars at the same place move through it.
     auto model = GenerateModel(30000, 11);
-    double sumOff = 0.0, sumWound = 0.0;
-    int n = 0;
+    double worstArm = 0.0, sumDisk = 0.0;
+    int nDisk = 0;
     for (const auto& p : model) {
-        if (p.kind != MotionKind::ArmYoung) continue;
-        double alpha = 0.0;
-        glm::dvec3 now = AnimatedPosition(p, 500.0, &alpha);
-        if (alpha < 0.5) continue; // only the young, bright ones
         glm::dvec3 pattern = RotateAboutCenter(glm::dvec3(p.posPc), -PatternSpeedRadPerMyr(kArmPatternKmsKpc) * 500.0);
-        sumOff += std::fabs(std::remainder(az(now) - az(pattern), 2.0 * kPi)) * GalactocentricRadiusPc(now);
-        // Counterfactual: if the arm were MATERIAL (stars carried along at Omega(R)), where would it be?
-        glm::dvec3 wound = RotateAboutCenter(glm::dvec3(p.posPc), -AngularSpeedRadPerMyr(GalactocentricRadiusPc(now)) * 500.0);
-        sumWound += std::fabs(std::remainder(az(wound) - az(pattern), 2.0 * kPi)) * GalactocentricRadiusPc(now);
-        ++n;
+        if (p.kind == MotionKind::ArmYoung) {
+            worstArm = std::max(worstArm, glm::distance(AnimatedPosition(p, 500.0), pattern));
+        } else if (p.kind == MotionKind::Disk) {
+            sumDisk += glm::distance(AnimatedPosition(p, 500.0), pattern);
+            ++nDisk;
+        }
     }
-    // Young stars drift up to ~1 kpc downstream in their first ~10 Myr; a
-    // material arm would instead have sheared by many kpc.
-    check("GAL-28", "After 500 Myr, bright young stars' mean offset from the pattern-rotated arms", 0.0, n > 0 ? sumOff / n : NAN,
-          1000.0, "pc", "density-wave theory (Lin & Shu 1964)");
-    check("GAL-28b", "... at least 5x smaller than if the arms were material and wound up", 1.0,
-          n > 0 && sumWound / n > 5.0 * (sumOff / n) ? 1.0 : 0.0, 0.0, "bool", "the winding problem");
+    check("GAL-28", "Arm tracers after 500 Myr: distance from the rotated arm pattern", 0.0, worstArm, 1e-6, "pc",
+          "density-wave theory (Lin & Shu 1964)");
+    check("GAL-28b", "... while disk stars have moved through the arms (mean > 3 kpc)", 1.0,
+          nDisk > 0 && sumDisk / nDisk > 3000.0 ? 1.0 : 0.0, 0.0, "bool", "stars pass through density waves");
+    // The real-star neighborhood moves as one piece with the Sun: separations are preserved.
+    glm::dvec3 h1(12.4, -3.0, 5.0), h2(-640.0, 220.0, 90.0);
+    check("GAL-30", "Two real stars keep their separation after 300 Myr (rigid neighborhood)", glm::distance(h1, h2),
+          glm::distance(WithSunAt(h1, 300.0), WithSunAt(h2, 300.0)), 1e-6, "pc", "a zoomed-in view must not fall apart");
     check("GAL-29", "The Sun returns home after one galactic year", 0.0, glm::length(SunPositionAt(GalacticYearMyr())), 1e-6,
           "pc", "closed circular orbit");
 }

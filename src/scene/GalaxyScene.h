@@ -31,7 +31,7 @@ public:
     static float ModelAlpha(double distancePc);
     static float LocalStarAlpha(double distancePc);
 
-    // Where host i is at galactic time tMyr (it orbits at the local circular speed).
+    // Where host i is at galactic time tMyr (carried with the Sun).
     glm::dvec3 hostPositionAt(size_t i, double tMyr) const;
 
 private:

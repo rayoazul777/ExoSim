@@ -6,6 +6,7 @@
 #include "Log.h"
 #include "MissionPlanner.h"
 #include "Renderer.h"
+#include "galaxy/GalaxyModel.h"
 #include "scene/BlackHoleScene.h"
 #include "scene/GalaxyScene.h"
 #include "scene/Scenes.h"
@@ -76,7 +77,7 @@ bool ApplyStartupOptions(AppContext& ctx, const AppOptions& opt) {
             if (opt.galaxyDistancePc < 5000.0) {
                 glm::dvec3 c(0.0);
                 if (g.selected >= 0) c = ctx.galaxyScene->hosts()[static_cast<size_t>(g.selected)].posPc;
-                g.target = g.targetGoal = c;
+                g.target = g.targetGoal = Galaxy::WithSunAt(c, g.timeMyr);
             }
         }
     }

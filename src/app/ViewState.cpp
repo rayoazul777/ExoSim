@@ -93,13 +93,15 @@ void GalaxyView::flyTo(const glm::dvec3& pc, double distancePc) {
 
 void GalaxyView::update(float dt) {
     if (playing && myrPerSecond != 0.0f) {
-        const double dT = static_cast<double>(dt) * myrPerSecond;
+        // Rotation runs only with the Galaxy in view: it eases to a stop as
+        // you zoom in past ~15 kpc and resumes as you zoom back out.
+        const double dT = static_cast<double>(dt) * myrPerSecond * rotationRate();
         timeMyr += dT;
-        auto carry = [dT](glm::dvec3& p) {
-            p = Galaxy::RotateAboutCenter(p, -Galaxy::AngularSpeedRadPerMyr(Galaxy::GalactocentricRadiusPc(p)) * dT);
-        };
-        carry(target);
-        carry(targetGoal);
+        // The camera rides with the solar neighborhood's rotation, so a
+        // centered star stays centered (the Galactic Center stays fixed).
+        const double ang = -Galaxy::AngularSpeedRadPerMyr(Galaxy::kSunToCenterPc) * dT;
+        target = Galaxy::RotateAboutCenter(target, ang);
+        targetGoal = Galaxy::RotateAboutCenter(targetGoal, ang);
     }
     const double k = 1.0 - std::exp(-static_cast<double>(dt) * 4.0);
     target += (targetGoal - target) * k;
