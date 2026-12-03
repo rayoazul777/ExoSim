@@ -1,4 +1,6 @@
 #include "KeplerOrbit.h"
+#include <algorithm>
+#include "NBodyEphemeris.h"
 #include <cmath>
 
 namespace {
@@ -103,6 +105,9 @@ void stateFromElements(const OrbitalElements& el, double M, glm::dvec3* pos, glm
 } // namespace
 
 glm::dvec3 KeplerOrbit::velocityAtTime(double timeDays) const {
+    if (m_elements.ephemerisBody >= 0)
+        if (const Ephem::Table* t = Ephem::SharedIfReady(); t && t->covers(timeDays))
+            return t->velocity(m_elements.ephemerisBody, timeDays);
     glm::dvec3 v(0.0);
     if (m_elements.hasSecularRates) {
         OrbitalElements el = elementsAt(timeDays);
@@ -116,6 +121,9 @@ glm::dvec3 KeplerOrbit::velocityAtTime(double timeDays) const {
 }
 
 glm::dvec3 KeplerOrbit::positionAtTime(double timeDays) const {
+    if (m_elements.ephemerisBody >= 0)
+        if (const Ephem::Table* t = Ephem::SharedIfReady(); t && t->covers(timeDays))
+            return t->position(m_elements.ephemerisBody, timeDays, m_elements.ephemerisIsEarth);
     if (m_elements.hasSecularRates) {
         OrbitalElements el = elementsAt(timeDays);
         glm::dvec3 p;
@@ -163,3 +171,26 @@ glm::dvec3 KeplerOrbit::positionAtTime(double timeDays) const {
 
     return glm::dvec3(x, y, z);
 }
+
+namespace OrbitPhase {
+namespace {
+double wrap360(double d) {
+    d = std::fmod(d, 360.0);
+    return d < 0.0 ? d + 360.0 : d;
+}
+} // namespace
+
+double MeanAnomalyFromTransit(double transitDays, double periodDays, double e, double omegaDeg) {
+    e = std::clamp(e, 0.0, 0.99);
+    const double f = degToRad(90.0 - omegaDeg);
+    const double E = 2.0 * std::atan2(std::sqrt(1.0 - e) * std::sin(f / 2.0), std::sqrt(1.0 + e) * std::cos(f / 2.0));
+    const double Mt = E - e * std::sin(E);
+    // M(t) = M0 + n t  =>  M0 = M(transit) - n * transit, reduced in whole periods to stay exact.
+    const double cycles = std::fmod(transitDays / periodDays, 1.0);
+    return wrap360(Mt / kPi * 180.0 - cycles * 360.0);
+}
+
+double MeanAnomalyFromPeriastron(double periastronDays, double periodDays) {
+    return wrap360(-std::fmod(periastronDays / periodDays, 1.0) * 360.0);
+}
+} // namespace OrbitPhase

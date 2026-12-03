@@ -64,6 +64,8 @@ flowchart LR
 | `LandingSimulator` | Deterministic EDL simulation. RK4 physics at 100 Hz; guidance and control at 20 Hz with zero-order hold; a phase sequencer; ZEM/ZEV powered-descent guidance; limit checks; CSV telemetry | `BodyConstants` |
 | `MissionTimeline` | Sequence of events, mission phase at any time, capture Δv, MET, light time, cruise state-vector export | `MissionPlanner`, `LandingSimulator` |
 | `SimClock` | Fixed-tick (1/120 s) simulation clock with time warp and exact stops on events | — |
+| `NBodyEphemeris` | Sun + 8 planets integrated (RK4, 1PN relativity) from fitted J2000 initial conditions (`EphemerisFit.inc`, made by `tools/fit_ephemeris`); a 1900–2100 table built on a background thread and quintic-Hermite interpolated. `KeplerOrbit` uses it for Sol planets | — |
+| `BlackHole` | Schwarzschild null-geodesic ray tracer (reference for the GPU shader); Sgr A* constants | GLM |
 | `Lambert` | Universal-variable Lambert solver (Stumpff functions, bisection on z); state↔elements; universal Kepler propagation (elliptic and hyperbolic) | GLM |
 | `Porkchop` | Launch/arrival grids of C3, v∞ and Δv from LEO; pattern-search refinement | `Lambert`, `KeplerOrbit` |
 | `GravityAssist` | Patched-conic powered flyby chains: turn limit, periapsis burn, Laplace sphere of influence, SOI entry/exit times, sequence optimizer | `Lambert`, `Porkchop` |

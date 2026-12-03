@@ -37,7 +37,11 @@ is the next step.
 | **LAM** Lambert / porkchop | Curtis Example 5.2; analytic ellipses; state↔elements round trips; 2020 and 2026 Mars windows; propagated miss distance at arrival | Checks the solver against a textbook case, against itself (round trips), and against a real launch window (Perseverance). |
 | **GA** Gravity assists | Laplace sphere-of-influence radii; flyby turn-angle identity; burn accounting; hyperbolic energy conservation; Voyager-era and New Horizons-era chains | Confirms the patched-conic flyby physics, then that the optimizer rediscovers real mission dates. |
 | **ENG** Engineering | Recorded-session replay (hash, time and tick reproduced; a tampered recording detected); formatting; sky model; config validation; log output | The determinism and replay properties ENG-4 requires, tested end to end. |
-| **GAL** Milky Way map | Sgr A* and the NGP in Galactic coordinates; RA/Dec→(l, b) vs. the Archive's own values; host loading and distance fallback; arm geometry vs. measured crossings; model determinism and shape | Real positions are checked against independent values; the illustrative model is checked for the properties it claims. |
+| **GAL** Milky Way map | Sgr A* and the NGP in Galactic coordinates; RA/Dec→(l, b) vs. the Archive's own values; host loading and the distance fallback chain; arm geometry vs. measured crossings; model determinism and shape; rotation curve, galactic year, corotation radius, rigid bar, and arms that don't wind up (vs. a material-arm counterfactual) | Real positions are checked against independent values; the illustrative model is checked for the properties it claims. |
+| **NB** N-body ephemeris | Energy conservation; step-size convergence; Mercury's relativistic perihelion advance; table interpolation vs. direct integration; Earth–Moon offset; every planet vs. Horizons at the 25 epochs the fit never saw | The fit only saw even epochs (1950, 1954, ...). The odd epochs are an honest out-of-sample test. A second fit on 1950–2010 alone (reported below) tests extrapolation. |
+| **EPH-*-NB** Events, N-body | The EPH event times again, from the N-body ephemeris, at tolerances near the published times' own precision | The same external check as EPH, now able to resolve minutes. |
+| **PH** Exoplanet phases | TRAPPIST-1 b on the line of sight at its published transit, 1,000 orbits later, and behind the star half an orbit on; an eccentric transit; periastron distance; the loader end to end | The conjunction condition (f = 90° − ω) and the loader's use of `pl_tranmid` / `pl_orbtper`. |
+| **BH** Black hole optics | Critical impact parameter found by tracing rays; weak-field deflection 2 r_s / b; photon-sphere skimming; Sgr A* shadow vs. the EHT ring; Schwarzschild radius | The C++ integrator is the same algorithm and step rule as the shader, so these checks are what make the rendered lensing trustworthy. |
 | **FSW** Flight software | Entry speed and orbital speed vs. vis-viva; touchdown speed and duration vs. Perseverance, Apollo 11, Huygens and Venera; guidance accuracy; capture-Δv identity and Juno JOI; light time; MET format; clock independence of frame pacing and exact event stops; timeline ordering and phases; a bit-for-bit re-run | Checks the descent physics against real missions, and checks the properties flight software depends on: determinism, sequencing and timing. The published comparisons are plausibility-level, because the vehicle parameters are representative of a class, not exact. |
 
 ## Results
@@ -213,6 +217,7 @@ is the next step.
 | GAL-8b | stellarhosts fallback adds TRAPPIST-1; Kepler-1813 still unplotted | 13 | 13 | 0 | hosts | Archive stellarhosts sy_dist | PASS |
 | GAL-9 | TRAPPIST-1 planet count (rows grouped by host) | 7 | 7 | 0 | planets | Gillon et al. 2017 | PASS |
 | GAL-10 | TRAPPIST-1 position magnitude equals its stellarhosts distance | 12.4299 | 12.4299 | 1e-09 | pc | Gaia DR3 via Archive stellarhosts | PASS |
+| GAL-8c | Second fallback (pscomppars-style row with only a parallax) -> 1000/plx | 800 | 800 | 1e-09 | pc | synthetic row in host_distances_sample.json | PASS |
 | GAL-11 | Missing host file -> empty list (no crash) | 0 | 0 | 0 | hosts | robustness | PASS |
 | GAL-12 | Arm centerlines cross the Sun-center line at their measured radii (worst arm) | 0 | 0.00043298068 | 0.005 | fraction | Reid et al. 2019 arm crossings | PASS |
 | GAL-13 | Measured crossings consistent with one 4-arm log spiral (worst ratio error) | 0 | 0.00038412114 | 0.02 | fraction | pitch 12.5 deg (Reid et al. 2019) | PASS |
@@ -220,13 +225,54 @@ is the next step.
 | GAL-15 | Model generation is deterministic for a seed | 1 | 1 | 0 | bool | reproducible frames | PASS |
 | GAL-16 | A different seed gives a different field | 1 | 1 | 0 | bool | seeded RNG | PASS |
 | GAL-17 | Surface density 3-5 kpc / 11-13 kpc (exponential disk, h = 2.6 kpc: > 5) | 1 | 1 | 0 | bool | Bland-Hawthorn & Gerhard 2016 | PASS |
-| GAL-18 | Mean |z| of disk stars near the solar circle (thin disk) | 250 | 118.901 | 150 | pc | scale height ~300 pc | PASS |
+| GAL-18 | Mean |z| of disk stars near the solar circle (thin disk) | 250 | 122.92689 | 150 | pc | scale height ~300 pc | PASS |
 | GAL-19 | Bar's near end lies at positive longitude (+Y) | 1 | 1 | 0 | bool | bar angle ~27 deg, near end at l > 0 | PASS |
 | GAL-20 | Teff 5772 K maps to the Sun's B-V color | 0 | 0.00080831774 | 0.03 | rgb | Ballesteros 2012 (B-V 0.653) | PASS |
 | GAL-21 | Hot stars bluer, cool stars redder | 1 | 1 | 0 | bool | stellar color sequence | PASS |
 | GAL-22 | Hipparcos star at 100 mas -> 10 pc toward l = 0; 0.5 mas excluded | 10 | 9.999992 | 0.01 | pc | d = 1000 / parallax | PASS |
+| GAL-23 | Circular speed at the Sun | 229 | 229 | 1e-09 | km/s | Eilers et al. 2019 | PASS |
+| GAL-24 | Galactic year (the Sun's orbital period) | 219.4 | 219.40073 | 1 | Myr | 2 pi R0 / v_c = 2 pi 8.178 kpc / 229 km/s | PASS |
+| GAL-25 | Spiral corotation radius (near the Sun for 28.2 km/s/kpc) | 8.1 | 8.1233425 | 0.4 | kpc | Dias et al. 2019: corotation within ~0.4 kpc of R0 | PASS |
+| GAL-26 | Differential rotation: 4 kpc star leads 12 kpc star after 100 Myr | -2.2366649 | -2.2366649 | 1e-09 | rad | Omega(R) = v(R) / R (wrapped to +-pi) | PASS |
+| GAL-27 | Bar rotates rigidly (separation of two bar points after 77 Myr) | 2641.969 | 2641.969 | 1e-06 | pc | density-wave bar | PASS |
+| GAL-28 | After 500 Myr, bright young stars' mean offset from the pattern-rotated arms | 0 | 664.13464 | 1e+03 | pc | density-wave theory (Lin & Shu 1964) | PASS |
+| GAL-28b | ... at least 5x smaller than if the arms were material and wound up | 1 | 1 | 0 | bool | the winding problem | PASS |
+| GAL-29 | The Sun returns home after one galactic year | 0 | 2.0030323e-12 | 1e-06 | pc | closed circular orbit | PASS |
+| PH-1 | TRAPPIST-1 b sits on the line of sight at its published transit | 0 | 0 | 0.5 | deg | Gillon et al. 2017 (T0, P) | PASS |
+| PH-2 | ... and again 1,000 orbits later | 0 | 0 | 0.5 | deg | periodicity | PASS |
+| PH-3 | ... and half an orbit later it is behind the star | 180 | 180 | 1 | deg | secondary eclipse geometry | PASS |
+| PH-4 | Eccentric orbit (e = 0.4, omega = 30 deg) transits at the given time | 0 | 0 | 0.5 | deg | Winn 2010, eq. 6 | PASS |
+| PH-5 | At the periastron epoch the distance is a(1 - e) | 0.006924 | 0.006924 | 1e-09 | AU | definition of periastron | PASS |
+| PH-6 | Loader: pl_tranmid -> transit-phased orbit; no epoch -> Unknown | 0 | 0 | 0.5 | deg | Dataset::LoadFromFile | PASS |
+| BH-1 | Critical impact parameter (shadow edge) from traced rays | 2.5980762 | 2.5974823 | 0.01 | r_s | Schwarzschild: 3 sqrt(3)/2 r_s | PASS |
+| BH-2 | Weak-field light deflection at b = 400 r_s vs 2 r_s / b | 0.005 | 0.0050184914 | 0.00015 | rad | Einstein 1915 (first order; 2nd-order terms < 1%) | PASS |
+| BH-3 | A ray grazing the shadow edge skims the photon sphere (closest approach) | 1.5 | 1.5393271 | 0.05 | r_s | photon sphere at 1.5 r_s | PASS |
+| BH-4 | Sgr A* shadow diameter seen from Earth vs EHT ring | 51.8 | 53.898284 | 4.8 | micro-arcsec | EHT Collaboration 2022 (51.8 +- 2.3 uas); M = 4.297e6 Msun, d = 8.178 kpc | PASS |
+| BH-5 | Sgr A* Schwarzschild radius | 0.0848 | 0.084828183 | 0.0005 | AU | 2GM/c^2, M = 4.297e6 Msun (GRAVITY 2022) | PASS |
+| NB-1 | Newtonian energy drift over 100 years (relative) | 0 | 6.0107475e-13 | 1e-10 | fraction | RK4 step 1/16 day | PASS |
+| NB-2 | Mercury at +50 yr: step 1/16 d vs 1/32 d (angle) | 0 | 0.057621364 | 0.1 | arcsec | integration convergence | PASS |
+| NB-3 | Relativistic perihelion advance of Mercury per century | 42.98 | 43.018745 | 1 | arcsec | Einstein 1915 (42.98"/cy) | PASS |
+| NB-4 | Table interpolation vs direct integration, worst body (5 km = 0.02" at Mercury) | 0 | 2.7463203 | 5 | km | quintic Hermite, 4-day samples | PASS |
+| NB-5 | Table velocity (Mercury) vs direct integration | 0 | 5.1043384e-07 | 1e-06 | fraction | quintic Hermite derivative | PASS |
+| NB-6 | Earth's offset from the Earth-Moon barycenter (max over a year, at apogee) | 4941 | 4940.7654 | 60 | km | 0.012150 x 406,700 km | PASS |
+| NB-7 | Lunar distance range covers perigee and apogee | 1 | 1 | 0 | bool | perigee ~356,500 km, apogee ~406,700 km | PASS |
+| NB-8 | Mercury vs Horizons, worst held-out epoch 1952-2048 (training worst 0.121") | 0 | 0.017306525 | 1 | arcsec | JPL Horizons DE441 | PASS |
+| NB-9 | Venus vs Horizons, worst held-out epoch 1952-2048 (training worst 0.000") | 0 | 0.00074251002 | 1 | arcsec | JPL Horizons DE441 | PASS |
+| NB-10 | Earth vs Horizons, worst held-out epoch 1952-2048 (training worst 0.027") | 0 | 0.056772573 | 1 | arcsec | JPL Horizons DE441 | PASS |
+| NB-11 | Mars vs Horizons, worst held-out epoch 1952-2048 (training worst 0.008") | 0 | 0.0080205981 | 1 | arcsec | JPL Horizons DE441 | PASS |
+| NB-12 | Jupiter vs Horizons, worst held-out epoch 1952-2048 (training worst 0.053") | 0 | 0.054361903 | 1 | arcsec | JPL Horizons DE441 | PASS |
+| NB-13 | Saturn vs Horizons, worst held-out epoch 1952-2048 (training worst 0.047") | 0 | 0.046668334 | 1 | arcsec | JPL Horizons DE441 | PASS |
+| NB-14 | Uranus vs Horizons, worst held-out epoch 1952-2048 (training worst 0.007") | 0 | 0.0054869756 | 1 | arcsec | JPL Horizons DE441 | PASS |
+| NB-15 | Neptune vs Horizons, worst held-out epoch 1952-2048 (training worst 0.004") | 0 | 0.0040212765 | 1 | arcsec | JPL Horizons DE441 | PASS |
+| EPH-1-NB | 2026 March equinox (Earth helio. longitude = 180 deg) | 9575.115 | 9575.4805 | 0.5 | days since J2000 | Published: 2026-03-20 14:46 UTC | PASS |
+| EPH-1b-NB | 2026 March equinox, corrected for precession of the equinoxes | 9575.4866 | 9575.4805 | 0.01 | days since J2000 | Published time + 50.29"/yr general precession | PASS |
+| EPH-2-NB | 2026 perihelion date | 9499.219 | 9499.22 | 0.05 | days since J2000 | Published: 2026-01-03 17:16 UTC (Earth centre; model is EM barycentre) | PASS |
+| EPH-3-NB | Perihelion distance a(1-e) | 0.98329 | 0.98330197 | 0.0001 | AU | Published: 0.98329 AU (Standish a, e) | PASS |
+| EPH-4-NB | Mars opposition (Jan 2025) | 9146.606 | 9146.6057 | 0.05 | days since J2000 | Published: 2025-01-16 02:32 UTC | PASS |
+| EPH-5-NB | Jupiter opposition (Dec 2024) | 9107.375 | 9107.3666 | 0.1 | days since J2000 | Published: 2024-12-07 ~21:00 UTC | PASS |
+| EPH-6-NB | Saturn opposition (Sep 2025) | 9394.708 | 9394.7317 | 0.1 | days since J2000 | Published: 2025-09-21 ~05:00 UTC | PASS |
 
-**181 checks, 0 failed.**
+**223 checks, 0 failed.**
 
 ## Reading the ephemeris results
 
@@ -300,6 +346,45 @@ How to read this:
   of its sphere of influence: fine for porkchop plots and flyby dates,
   not for targeting a flyby altitude.
 
+## The N-body ephemeris (0.9)
+
+Standish's elements (0.8) treat each planet as an independent two-body
+orbit with linear drifts, which can't follow the planets' mutual
+perturbations. Jupiter and Saturn were off by ~550″. In 0.9 the Sun and
+eight planets are integrated together (RK4, 1/16-day step, DE440 masses,
+the Sun's 1PN relativistic term). The J2000 initial conditions come from a
+least-squares fit to Horizons: `tools/fit_ephemeris`, Levenberg–Marquardt
+over 48 parameters, residuals measured as the angle seen from the Sun.
+
+| Planet | Held-out worst (fit on even epochs) | Extrapolation worst (fit 1950–2010, test 2012–2050) | v0.8 Standish worst |
+|---|---|---|---|
+| Mercury | 0.017″ | 0.013″ | 19″ |
+| Venus | 0.001″ | 0.001″ | 18″ |
+| Earth | 0.057″ | 0.035″ | 22″ |
+| Mars | 0.008″ | 0.008″ | 77″ |
+| Jupiter | 0.054″ | 0.056″ | 509″ |
+| Saturn | 0.047″ | 0.047″ | 553″ |
+| Uranus | 0.005″ | 0.019″ | 110″ |
+| Neptune | 0.004″ | 0.008″ | 58″ |
+
+How to read this:
+
+- **The extrapolation column is the honest one.** A model fitted on
+  1950–2010 predicts 2012–2050, positions it never saw, to the same
+  accuracy. That is what a physical model does and a curve fit doesn't.
+- **Earth's 0.04–0.06″** is the low-precision Moon series used to turn the
+  Earth–Moon barycenter into the Earth (the offset is up to 4,941 km).
+- **What's left out:** asteroids (their pull matters most for Mars),
+  planetary oblateness and the full lunar theory. Over 1950–2050 their
+  combined effect is below the residuals shown here.
+- **Event times** tighten accordingly:
+  - Mars opposition 2025: 0.4 min (v0.8: 5 min).
+  - 2026 perihelion: 1.4 min (v0.8: about a day).
+  - Jupiter and Saturn oppositions: 12 and 34 min. Their published times
+    are given only to the hour.
+  - The equinox: 9 min, after the precession correction. The rest is
+    nutation, which the frame conversion doesn't model.
+
 ## Defects the suite found (and fixed)
 
 Writing the suite surfaced four real defects in code that had previously
@@ -333,7 +418,7 @@ only been compile-checked:
 - **Every source file** compiles with `-Wall -Wextra` and zero warnings,
   and the full application links (GCC 13, GLFW 3.3, Dear ImGui, a
   glad-generated GL 3.3 loader, libcurl).
-- **All 15 GLSL shaders** pass the Khronos reference validator
+- **All 17 GLSL shaders** pass the Khronos reference validator
   (`glslangValidator`). This caught a function named `noise3` that
   collided with a GLSL built-in and would have failed at runtime on every
   GPU.
@@ -358,9 +443,18 @@ only been compile-checked:
 
 Stated plainly, so nothing here is over-read:
 
-- **Ephemeris outside 1950–2050 is not characterized.** Standish's Table 1
-  is valid for 1800–2050; EPH-H covers 1950–2050. Earlier eras, and the
-  outer planets' great-inequality terms, are not modeled.
+- **Ephemeris outside 1950–2050 is not characterized.** The N-body table
+  spans 1900–2100 and is validated over 1950–2050 (Horizons data). Beyond
+  the table, positions fall back to Standish's elements.
+- **Exoplanet phases** are only as good as the published epoch and
+  period. A period uncertainty of σ_P moves the phase by σ_P × (number of
+  orbits since the epoch); those errors are not propagated or shown.
+- **Galactic rotation** is circular orbits on a rotation curve with rigid
+  pattern speeds. GAL-23…29 check those properties, not the real Galaxy's
+  stellar kinematics (no epicycles, vertical oscillation or peculiar
+  velocities).
+- **The black hole image** verifies its light bending (BH-1…3), not its
+  appearance. The thin bright disk is artistic, and spin is not modeled.
 - **Rendering is not verified on a GPU in this environment.** It compiles,
   links and passes shader validation; visual correctness is checked by eye
   on the Windows build.
@@ -375,8 +469,8 @@ Stated plainly, so nothing here is over-read:
 - **Mission planner accuracy vs. real missions** is plausibility-level.
   Lambert windows land within days of real launches (Perseverance:
   2020-08-01 vs. 2020-07-30), and the flyby optimizer rediscovers Voyager
-  and New Horizons launch dates. But the planets are two-body, burns are
-  impulsive, and flybys are patched conics, so C3 values match real
+  and New Horizons launch dates. The planets are now accurate, but burns
+  are impulsive and flybys are patched conics, so C3 values match real
   missions only to ~15–30%.
 - **The Milky Way model** (disk, bar, bulge, arms) is illustrative. GAL
   checks that it has the properties it claims (arm crossings, trailing

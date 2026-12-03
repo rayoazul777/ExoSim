@@ -10,3 +10,6 @@ CMakeUserPresets.json
 data/*.json
 data/FETCHED_AT.txt
 __pycache__/
+
+# graphify code graph (local tooling)
+graphify-out/

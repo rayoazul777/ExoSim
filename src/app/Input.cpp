@@ -49,6 +49,12 @@ void cursorPosCallback(GLFWwindow* window, double xpos, double ypos) {
     ImGui_ImplGlfw_CursorPosCallback(window, xpos, ypos);
     AppContext& ctx = ctxOf(window);
     CameraState& cam = ctx.cam;
+    if (ctx.view.mode == ViewMode::BlackHole && cam.dragging) {
+        ctx.view.blackHole.rotate(xpos - cam.lastX, ypos - cam.lastY);
+        cam.lastX = xpos;
+        cam.lastY = ypos;
+        return;
+    }
     if (ctx.view.mode == ViewMode::Galaxy && (cam.dragging || cam.panning)) {
         GalaxyView& g = ctx.view.galaxy;
         double dx = xpos - cam.lastX, dy = ypos - cam.lastY;
@@ -76,6 +82,10 @@ void scrollCallback(GLFWwindow* window, double xoffset, double yoffset) {
     AppContext& ctx = ctxOf(window);
     CameraState& cam = ctx.cam;
     const float factor = std::pow(0.9f, static_cast<float>(yoffset));
+    if (ctx.view.mode == ViewMode::BlackHole) {
+        ctx.view.blackHole.zoom(std::pow(0.9, yoffset));
+        return;
+    }
     if (ctx.view.mode == ViewMode::Galaxy) {
         double x = 0.0, y = 0.0;
         int winW = 1, winH = 1;

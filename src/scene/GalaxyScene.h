@@ -31,6 +31,9 @@ public:
     static float ModelAlpha(double distancePc);
     static float LocalStarAlpha(double distancePc);
 
+    // Where host i is at galactic time tMyr (it orbits at the local circular speed).
+    glm::dvec3 hostPositionAt(size_t i, double tMyr) const;
+
 private:
     bool m_built = false;
     std::vector<Galaxy::Host> m_hosts;
@@ -38,4 +41,7 @@ private:
     int m_localCount = 0;
     Galaxy::HostLoadStats m_hostStats;
     glm::dmat4 m_viewProj{1.0};
+    glm::dmat4 m_sunFrame{1.0}, m_armFrame{1.0}; // rotations about the Galactic Center at the current time
+    std::vector<glm::dvec3> m_hostNow;
+    static glm::dmat4 aboutCenter(double angleRad);
 };

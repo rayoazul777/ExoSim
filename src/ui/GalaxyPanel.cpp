@@ -2,6 +2,7 @@
 #include "app/AppContext.h"
 #include "scene/GalaxyScene.h"
 #include "sim/Formatting.h"
+#include "BlackHole.h"
 
 #include <imgui.h>
 #include <algorithm>
@@ -50,12 +51,33 @@ void DrawGalaxyPanel(AppContext& ctx) {
     ImGui::SameLine();
     if (ImGui::SmallButton("Solar neighborhood")) g.flyTo(glm::dvec3(0.0), 60.0);
     ImGui::SameLine();
+    if (ImGui::SmallButton("Visit Sgr A*")) ctx.view.mode = ViewMode::BlackHole;
+    ImGui::SameLine();
     if (ImGui::SmallButton("Kepler field")) {
         // Kepler's field (Cygnus-Lyra, l ~ 76 deg, b ~ +13.5 deg): most hosts at 0.3-1.5 kpc.
         g.flyTo(Galaxy::GalacticToCartesian(76.3, 13.5, 700.0), 2500.0);
     }
     ImGui::TextDisabled("Scroll: zoom at cursor. Drag: %s. Right-drag: pan.", g.topDown ? "pan" : "orbit");
 
+    ImGui::Separator();
+    {
+        // Galactic time: the Galaxy's rotation, from today.
+        char t[64];
+        const double gy = Galaxy::GalacticYearMyr();
+        std::snprintf(t, sizeof t, "%+.1f Myr  (%.2f galactic years)", g.timeMyr, g.timeMyr / gy);
+        ImGui::Text("Galactic time: %s", t);
+        if (ImGui::SmallButton(g.playing ? "Pause" : "Play")) g.playing = !g.playing;
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Today")) {
+            g.timeMyr = 0.0;
+            g.playing = false;
+        }
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(150);
+        ImGui::SliderFloat("Myr/s", &g.myrPerSecond, -50.0f, 50.0f, "%.1f");
+        ImGui::TextDisabled("Sun: 229 km/s, one orbit per %.0f Myr. Arms turn slower", gy);
+        ImGui::TextDisabled("(28 km/s/kpc) - stars flow through them, so they never wind up.");
+    }
     ImGui::Separator();
     ImGui::Checkbox("Exoplanet hosts", &g.showHosts);
     ImGui::SameLine();
@@ -121,5 +143,44 @@ void DrawGalaxyPanel(AppContext& ctx) {
                        "Illustrative model: the disk, bar, bulge and arms - a 4-arm log spiral fitted to "
                        "maser-parallax arm crossings (Reid et al. 2019); R0 = 8.178 kpc. We see the Galaxy "
                        "from inside it, so its exact shape - especially the far side - is uncertain.");
+    ImGui::End();
+}
+
+void DrawBlackHolePanel(AppContext& ctx) {
+    BlackHoleView& b = ctx.view.blackHole;
+    ImGui::SetNextWindowPos(ImVec2(10, 10), ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowSize(ImVec2(360, 0), ImGuiCond_FirstUseEver);
+    ImGui::Begin("Sgr A*");
+    if (ImGui::Button("Back to the Milky Way")) {
+        ctx.view.mode = ViewMode::Galaxy;
+        // Re-enter the map well outside the center, beyond the dive threshold.
+        GalaxyView& g = ctx.view.galaxy;
+        g.target = g.targetGoal = glm::dvec3(Galaxy::kSunToCenterPc, 0.0, 0.0);
+        g.distance = 30.0;
+        g.distanceGoal = 400.0;
+    }
+    ImGui::Text("The Milky Way's central black hole");
+    ImGui::Text("Mass: %.2f million Suns (GRAVITY 2022)", BlackHole::kSgrAMassSolar / 1e6);
+    ImGui::Text("Schwarzschild radius: %.1f million km (%.3f AU)", BlackHole::SgrASchwarzschildRadiusKm() / 1e6,
+                BlackHole::SgrASchwarzschildRadiusKm() / 1.495978707e8);
+    ImGui::Text("Shadow from Earth: %.1f uas (EHT ring: %.1f +- %.1f)", BlackHole::SgrAShadowDiameterMicroArcsec(),
+                BlackHole::kEhtRingDiameterMicroArcsec, BlackHole::kEhtRingErrorMicroArcsec);
+    ImGui::Text("Camera: %.1f r_s (%.2f AU) from the center", b.distance,
+                b.distance * BlackHole::SgrASchwarzschildRadiusKm() / 1.495978707e8);
+    ImGui::Separator();
+    ImGui::Checkbox("Accretion disk", &b.showDisk);
+    ImGui::SameLine();
+    ImGui::Checkbox("Doppler beaming", &b.doppler);
+    ImGui::SameLine();
+    ImGui::Checkbox("Orbit", &b.autoOrbit);
+    ImGui::SetNextItemWidth(160);
+    ImGui::SliderFloat("disk speed (r_s/c per s)", &b.timeScale, 0.0f, 200.0f, "%.0f");
+    ImGui::TextDisabled("Drag: orbit the camera. Scroll: distance.");
+    ImGui::Separator();
+    ImGui::TextWrapped("Light paths are computed: every pixel's ray is traced along a Schwarzschild null geodesic, "
+                       "so the far side of the disk is lensed over and under the shadow, and stars near the edge "
+                       "are pulled into rings. The bright, thin disk is the Interstellar 'Gargantua' look, not Sgr A*: "
+                       "the real hole is fed by a faint, hot, thick flow, and spin is ignored here. "
+                       "Doppler beaming off matches the film; on is the physical asymmetric view.");
     ImGui::End();
 }

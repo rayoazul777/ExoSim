@@ -29,6 +29,8 @@ marked, not omitted.
 | MIS-R5 | Support gravity-assist trajectories | T: GA-1…15 | Met (patched conics, powered flybys; Voyager- and New Horizons-era chains reproduced) |
 | MIS-R6 | Plan transfers between arbitrary dates (Lambert), 3-D, and show launch/arrival cost maps | T: LAM-1…19 | Met |
 | MIS-R7 | Quantify ephemeris error against an authoritative ephemeris over 1950–2050 | T: EPH-H0…17 (JPL Horizons DE441) | Met; envelopes in `VALIDATION.md` |
+| MIS-R8 | Sol planet positions within 1″ of JPL DE441 over 1950–2050, verified out of sample | T: NB-8…15 (held-out epochs), extrapolation fit | Met (≤ 0.06″) |
+| ORB-5 | Place exoplanets at their real orbital phase when a transit or periastron epoch is published | T: PH-1…6 | Met |
 
 ## Mission operations and landing
 
@@ -60,7 +62,7 @@ marked, not omitted.
 |---|---|---|---|
 | ENG-1 | Core modules build and test without a GPU | T: `ExoSimTests` | Met |
 | ENG-2 | No memory errors or undefined behavior in the core | T: suite under ASan + UBSan | Met (GCC) |
-| ENG-3 | All shaders compile under the GLSL reference compiler | T: `glslangValidator` | Met (15/15) |
+| ENG-3 | All shaders compile under the GLSL reference compiler | T: `glslangValidator` | Met (17/17) |
 | ENG-4 | Deterministic, replayable simulation | T: FSW-14, FSW-19, FSW-20, ENG-1…8 | Met: fixed-tick clock; bit-for-bit landing; whole sessions recorded (`--record`) and replayed (`--replay`), verified by state hash (`--verify-replay`) |
 | ENG-5 | Continuous integration on Windows and Linux | I: workflow file | Implemented. Linted (actionlint) and its pass/fail logic tested locally; **not yet run on GitHub** |
 | ENG-8 | A downloadable build runs on a clean Windows machine with no installs | T: CI dependency check + packaged `--selftest` | Implemented; verified end-to-end on Linux, Windows CI pending first run |
@@ -75,6 +77,8 @@ marked, not omitted.
 |---|---|---|---|
 | GAL-R1 | Plot every exoplanet host with a measured distance at its real 3-D position | T: GAL-4, GAL-8…10 | Met (to within the Archive's distance errors) |
 | GAL-R2 | Convert equatorial to Galactic coordinates per the IAU J2000 definition | T: GAL-1…4 | Met (matches the Archive's glon/glat to ~1e-5°) |
+| GAL-R4 | Animate Galactic rotation with a measured rotation curve and density-wave pattern speeds; arms must not wind up | T: GAL-23…29 | Met |
+| GAL-R5 | Render Sgr A* with computed (not painted) gravitational lensing, verified against analytic results, and label the disk as artistic | T: BH-1…5; I | Met |
 | GAL-R3 | Label the disk/arm/bar model as illustrative and keep it from standing in for real stars at close range | I, D; T: GAL-12…19 | Met (model fades out below ~2 kpc) |
 
 ## Out of scope

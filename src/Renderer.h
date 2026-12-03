@@ -10,6 +10,27 @@
 // all in one wireframe color scheme - deliberately simple so the
 // retro-futurist look comes from the CRT post-process pass, not from
 // the geometry itself.
+// The ray-traced black hole view (Sgr A*, Gargantua style). Units of the
+// Schwarzschild radius; the hole at the origin, the disk in the y = 0 plane.
+struct BlackHoleParams {
+    glm::vec3 camPos{0.0f, 2.0f, 26.0f}, camRight{1, 0, 0}, camUp{0, 1, 0}, camForward{0, 0, -1};
+    float tanHalfFov = 0.35f, aspect = 1.6f;
+    float timeRs = 0.0f; // time in r_s/c (drives the disk's Keplerian rotation)
+    float diskInner = 3.0f, diskOuter = 14.0f;
+    bool doppler = false; // relativistic beaming + shift (off = Interstellar's symmetric look)
+    bool showDisk = true;
+    int maxSteps = 320;
+};
+
+// Optional per-point motion for Renderer point clouds (see renderPointCloud).
+struct PointCloudMotion {
+    float timeMyr = 0.0f;
+    float centerXPc = 8178.0f, centerZPc = -20.8f; // Galactic Center, heliocentric
+    float v0Kms = 229.0f, slopeKmsPerKpc = -1.7f, coreRadiusPc = 800.0f;
+    float armOmega = 0.0f, barOmega = 0.0f; // rad/Myr
+    float youngLifeMyr = 40.0f;
+};
+
 class Renderer {
 public:
     bool init();
@@ -65,9 +86,17 @@ public:
     // (uploaded once, drawn every frame). Size is in pixels; sizeScale and
     // alphaScale apply per draw. Additive blending suits glowing star fields.
     static constexpr int kMaxPointClouds = 4;
+    // Optional per-point motion: `params` = (kind, seed) per point, kinds as
+    // Galaxy::MotionKind (0 = static). The vertex shader then animates the
+    // points about the Galactic Center with the constants in `motion` -
+    // the GPU twin of Galaxy::AnimatedPosition.
+    using CloudMotion = PointCloudMotion;
+    // Full-screen ray-traced black hole (null geodesics, as BlackHole::TraceRay).
+    void renderBlackHole(const BlackHoleParams& p);
     void uploadPointCloud(int slot, const std::vector<glm::vec3>& positions, const std::vector<glm::vec4>& rgba,
-                          const std::vector<float>& sizes);
-    void renderPointCloud(int slot, const glm::mat4& viewProj, float sizeScale, float alphaScale, bool additive);
+                          const std::vector<float>& sizes, const std::vector<glm::vec2>& params = {});
+    void renderPointCloud(int slot, const glm::mat4& viewProj, float sizeScale, float alphaScale, bool additive,
+                          const CloudMotion& motion = CloudMotion{});
 
     // Draws a SOLID-shaded planet surface: a procedurally generated,
     // stylized approximation (banded clouds for gas/ice giants, a
@@ -154,6 +183,7 @@ private:
     GLuint m_capVao = 0, m_capVbo = 0, m_capEbo = 0;
     GLsizei m_capIndexCount = 0;
     GLuint m_cloudShader = 0;
+    GLuint m_blackHoleShader = 0, m_blackHoleVao = 0;
     GLuint m_cloudVao[kMaxPointClouds] = {}, m_cloudVbo[kMaxPointClouds] = {};
     GLsizei m_cloudCount[kMaxPointClouds] = {};
     bool m_surfaceCapMode = false;

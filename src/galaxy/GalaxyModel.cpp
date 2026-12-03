@@ -103,6 +103,8 @@ std::vector<ModelPoint> GenerateModel(int count, std::uint32_t seed) {
             float young = static_cast<float>(U(rng));
             p.rgba = glm::vec4(glm::mix(armBlue, diskWhite, young * 0.5f), 0.55f);
             p.sizePx = 1.4f + 1.6f * static_cast<float>(U(rng) * U(rng));
+            p.kind = arm.spur || U(rng) < 0.35 ? MotionKind::Disk : MotionKind::ArmYoung; // old arm stars just orbit
+            p.seed = static_cast<float>(U(rng));
         } else if (u < 0.85) {
             // Exponential disk (scale length 2.6 kpc, height 300 pc).
             double r = -2600.0 * std::log(1.0 - U(rng) * 0.995);
@@ -111,6 +113,7 @@ std::vector<ModelPoint> GenerateModel(int count, std::uint32_t seed) {
             p.posPc = glm::vec3(toHelio(r, phi, z));
             p.rgba = glm::vec4(diskWhite, 0.30f);
             p.sizePx = 1.2f + static_cast<float>(U(rng));
+            p.kind = MotionKind::Disk;
         } else if (u < 0.95) {
             // Bar: elongated, half-length 4.4 kpc.
             double a = std::clamp(N(rng) * 1800.0, -4400.0, 4400.0), b = N(rng) * 600.0, z = N(rng) * 250.0;
@@ -119,19 +122,21 @@ std::vector<ModelPoint> GenerateModel(int count, std::uint32_t seed) {
                 glm::vec3(static_cast<float>(kSunToCenterPc - x), static_cast<float>(y), static_cast<float>(z - kSunHeightPc));
             p.rgba = glm::vec4(bulgeGold, 0.45f);
             p.sizePx = 1.5f + static_cast<float>(U(rng));
+            p.kind = MotionKind::Bar;
         } else {
             // Bulge.
             p.posPc = glm::vec3(static_cast<float>(kSunToCenterPc + N(rng) * 700.0), static_cast<float>(N(rng) * 700.0),
                                 static_cast<float>(N(rng) * 500.0 - kSunHeightPc));
             p.rgba = glm::vec4(bulgeGold, 0.55f);
             p.sizePx = 1.6f + static_cast<float>(U(rng));
+            p.kind = MotionKind::Bulge;
         }
         pts.push_back(p);
     }
     return pts;
 }
 
-std::vector<Host> LoadHosts(const std::string& path, const std::string& stellarHostsPath, HostLoadStats* stats) {
+std::vector<Host> LoadHosts(const std::string& path, const std::vector<std::string>& fallbackPaths, HostLoadStats* stats) {
     std::vector<Host> hosts;
     HostLoadStats st;
     std::ifstream in(path);
@@ -141,17 +146,24 @@ std::vector<Host> LoadHosts(const std::string& path, const std::string& stellarH
         Log::Warn("galaxy", "Could not parse " + path);
         return hosts;
     }
-    // Fallback distances from the stellarhosts table (first non-null per host).
+    // Distance from a row: sy_dist, else 1000 / sy_plx (parallax in mas).
+    auto rowDist = [](const nlohmann::json& r) {
+        double d = numOr(r, "sy_dist", -1.0);
+        if (d > 0.0) return d;
+        double plx = numOr(r, "sy_plx", -1.0);
+        return plx > 0.0 ? 1000.0 / plx : -1.0;
+    };
+    // Fallback distances, first file first (first usable row per host).
     std::unordered_map<std::string, double> altDist;
-    if (!stellarHostsPath.empty()) {
-        std::ifstream sin(stellarHostsPath);
+    for (const std::string& fp : fallbackPaths) {
+        std::ifstream sin(fp);
         nlohmann::json srows = sin ? nlohmann::json::parse(sin, nullptr, false) : nlohmann::json();
-        if (srows.is_array())
-            for (const auto& r : srows) {
-                if (!r.is_object() || !r.contains("hostname") || !r["hostname"].is_string()) continue;
-                double d = numOr(r, "sy_dist", -1.0);
-                if (d > 0.0) altDist.emplace(r["hostname"].get<std::string>(), d);
-            }
+        if (!srows.is_array()) continue;
+        for (const auto& r : srows) {
+            if (!r.is_object() || !r.contains("hostname") || !r["hostname"].is_string()) continue;
+            double d = rowDist(r);
+            if (d > 0.0) altDist.emplace(r["hostname"].get<std::string>(), d);
+        }
     }
     // Group rows by host first: a host is plotted if any row (or stellarhosts) has its distance.
     struct Acc {
@@ -167,7 +179,7 @@ std::vector<Host> LoadHosts(const std::string& path, const std::string& stellarH
         if (inserted) order.push_back(name);
         Acc& a = it->second;
         ++a.planets;
-        if (!(a.dist > 0.0)) a.dist = numOr(r, "sy_dist", -1.0);
+        if (!(a.dist > 0.0)) a.dist = rowDist(r);
         if (!std::isfinite(a.ra)) a.ra = numOr(r, "ra", NAN);
         if (!std::isfinite(a.dec)) a.dec = numOr(r, "dec", NAN);
         if (!(a.teff > 0.0)) a.teff = numOr(r, "st_teff", 0.0);
@@ -179,7 +191,7 @@ std::vector<Host> LoadHosts(const std::string& path, const std::string& stellarH
             auto alt = altDist.find(name);
             if (alt != altDist.end()) {
                 dist = alt->second;
-                ++st.fromStellarHosts;
+                ++st.fromFallback;
             }
         }
         if (!(dist > 0.0) || !std::isfinite(a.ra) || !std::isfinite(a.dec)) {
@@ -200,13 +212,55 @@ std::vector<Host> LoadHosts(const std::string& path, const std::string& stellarH
         hosts.push_back(std::move(h));
     }
     Log::Info("galaxy",
-              Log::Cat("Plotted ", hosts.size(), " exoplanet host stars (", st.fromStellarHosts,
-                       " distances from stellar_hosts.json; ", st.withoutDistance, " hosts have no distance)."),
+              Log::Cat("Plotted ", hosts.size(), " exoplanet host stars (", st.fromFallback, " distances from fallback tables; ",
+                       st.withoutDistance, " hosts have no distance)."),
               {{"hosts", static_cast<double>(hosts.size())},
-               {"fromStellarHosts", st.fromStellarHosts},
+               {"fromFallback", st.fromFallback},
                {"withoutDistance", st.withoutDistance}});
     if (stats) *stats = st;
     return hosts;
+}
+
+double CircularSpeedKms(double R) {
+    const double rise = R / std::sqrt(R * R + kCoreRadiusPc * kCoreRadiusPc);
+    const double riseAtSun = kSunToCenterPc / std::sqrt(kSunToCenterPc * kSunToCenterPc + kCoreRadiusPc * kCoreRadiusPc);
+    return (kCircularSpeedSunKms + kRotationCurveSlope * (R - kSunToCenterPc) / 1000.0) * rise / riseAtSun;
+}
+
+double AngularSpeedRadPerMyr(double R) { return CircularSpeedKms(R) * kKmsToPcPerMyr / std::max(R, 1.0); }
+
+double PatternSpeedRadPerMyr(double kmsPerKpc) { return kmsPerKpc * kKmsToPcPerMyr / 1000.0; }
+
+double GalacticYearMyr() { return 2.0 * kPi / AngularSpeedRadPerMyr(kSunToCenterPc); }
+
+glm::dvec3 RotateAboutCenter(const glm::dvec3& p, double ang) {
+    const double gx = p.x - kSunToCenterPc, gy = p.y, c = std::cos(ang), s = std::sin(ang);
+    return {kSunToCenterPc + c * gx - s * gy, s * gx + c * gy, p.z};
+}
+
+glm::dvec3 SunPositionAt(double tMyr) {
+    return RotateAboutCenter(glm::dvec3(0.0), -AngularSpeedRadPerMyr(kSunToCenterPc) * tMyr);
+}
+
+glm::dvec3 AnimatedPosition(const ModelPoint& p, double tMyr, double* alphaMul) {
+    const glm::dvec3 pos(p.posPc);
+    const double R = GalactocentricRadiusPc(pos);
+    if (alphaMul) *alphaMul = 1.0;
+    switch (p.kind) {
+        case MotionKind::Static: return pos;
+        case MotionKind::Bar: return RotateAboutCenter(pos, -PatternSpeedRadPerMyr(kBarPatternKmsKpc) * tMyr);
+        case MotionKind::ArmYoung: {
+            // Born at t_b = t - age where the arm pattern then stood; since then
+            // orbiting at Omega(R). Clockwise, so angles decrease.
+            const double L = kYoungLifeMyr, age = std::fmod(std::fmod(p.seed * L + tMyr, L) + L, L);
+            if (alphaMul) *alphaMul = std::exp(-age / (0.4 * L)) * std::min(1.0, age / 2.0);
+            const double ang = -PatternSpeedRadPerMyr(kArmPatternKmsKpc) * (tMyr - age) - AngularSpeedRadPerMyr(R) * age;
+            return RotateAboutCenter(pos, ang);
+        }
+        case MotionKind::Disk:
+        case MotionKind::Bulge: return RotateAboutCenter(pos, -AngularSpeedRadPerMyr(R) * tMyr);
+    }
+    return pos;
 }
 
 glm::vec3 TeffToColor(double teffK) {

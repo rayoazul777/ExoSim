@@ -47,13 +47,48 @@ const std::vector<Arm>& Arms();
 // Points along an arm's centerline (heliocentric, pc), from r = 2.5 kpc out to 17 kpc.
 std::vector<glm::dvec3> ArmCenterline(const Arm& arm, int samples);
 
+// How a model star moves (see Galactic rotation below).
+enum class MotionKind { Static = 0, Disk = 1, ArmYoung = 2, Bar = 3, Bulge = 4 };
+
 struct ModelPoint {
     glm::vec3 posPc;
     glm::vec4 rgba;
     float sizePx;
+    MotionKind kind = MotionKind::Static;
+    float seed = 0.0f; // [0,1): an arm star's age at t = 0, as a fraction of kYoungLifeMyr
 };
 // Deterministic synthetic star field tracing the model (disk + arms + bar + bulge).
 std::vector<ModelPoint> GenerateModel(int count, std::uint32_t seed);
+
+// ---- Galactic rotation ----------------------------------------------------
+// The Galaxy turns clockwise seen from the NGP. Stars follow the rotation
+// curve (differential rotation: inner stars lap outer ones), while the
+// spiral arms and the bar are density waves - patterns that turn rigidly at
+// their own pattern speeds - so the arms never wind up. Young blue stars are
+// born in an arm, orbit at the local circular speed, drift out of it and
+// fade within a few tens of Myr. The same formulas run in the GPU vertex
+// shader (Renderer kCloudVS); these C++ versions are the tested reference.
+constexpr double kCircularSpeedSunKms = 229.0; // Eilers et al. 2019
+constexpr double kRotationCurveSlope = -1.7; // km/s per kpc beyond R0 (Eilers et al. 2019)
+constexpr double kCoreRadiusPc = 800.0; // inner rise of the curve (bulge region), model
+constexpr double kArmPatternKmsKpc = 28.2; // spiral pattern speed (Dias et al. 2019)
+constexpr double kBarPatternKmsKpc = 39.0; // bar pattern speed (Portail et al. 2017)
+constexpr double kYoungLifeMyr = 40.0; // how long an arm-born star is drawn
+constexpr double kKmsToPcPerMyr = 1.02271216; // 1 km/s in pc/Myr
+
+double CircularSpeedKms(double galactocentricRadiusPc);
+double AngularSpeedRadPerMyr(double galactocentricRadiusPc); // Omega(R) = v/R
+double PatternSpeedRadPerMyr(double kmsPerKpc);
+double GalacticYearMyr(); // the Sun's orbital period
+// Where a model star is at `tMyr` from now (t = 0 reproduces posPc for all
+// kinds except arm stars, which sit at their age-dependent drift). Also
+// returns an opacity multiplier (arm stars fade with age).
+glm::dvec3 AnimatedPosition(const ModelPoint& p, double tMyr, double* alphaMul = nullptr);
+// Rotation of a rigid frame about the Galactic Center by angle (rad,
+// counter-clockwise positive), applied to a heliocentric position.
+glm::dvec3 RotateAboutCenter(const glm::dvec3& helioPc, double angleRad);
+// The Sun's position at tMyr (it orbits the center; heliocentric frame of today).
+glm::dvec3 SunPositionAt(double tMyr);
 
 // An exoplanet host star with a measured distance.
 struct Host {
@@ -67,14 +102,15 @@ struct Host {
 };
 
 // All hosts in the Archive export with a distance, one per hostname. The
-// `ps` default parameter set sometimes lacks sy_dist; then the first
-// distance any `stellarhosts` reference gives for that host is used (pass
-// "" to skip). Returns an empty list if the planet file is missing or malformed.
+// distance is the first available of: any `ps` row's sy_dist or parallax
+// (sy_plx, mas -> 1000/plx pc), then each fallback file in order (e.g.
+// stellar_hosts.json, host_distances.json from `pscomppars`), same columns.
+// Returns an empty list if the planet file is missing or malformed.
 struct HostLoadStats {
-    int fromStellarHosts = 0; // distances filled in from stellar_hosts.json
+    int fromFallback = 0; // distances filled in from a fallback file
     int withoutDistance = 0; // hosts still without any distance (not plotted)
 };
-std::vector<Host> LoadHosts(const std::string& exoplanetsJsonPath, const std::string& stellarHostsJsonPath = "",
+std::vector<Host> LoadHosts(const std::string& exoplanetsJsonPath, const std::vector<std::string>& fallbackPaths = {},
                             HostLoadStats* stats = nullptr);
 
 // Display color for a stellar effective temperature (via the Ballesteros

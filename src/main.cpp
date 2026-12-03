@@ -45,8 +45,10 @@ void PrintHelp() {
                 "  --porkchop                open the porkchop plot for the --scenario target\n"
                 "  --flyby <i>               plan gravity-assist chain i (0 = Earth-Jupiter-Saturn, ...)\n"
                 "  --log-scale               start with log-scale distances\n"
-                "  --galaxy [--galaxy-3d] [--galaxy-distance <pc>]\n"
+                "  --galaxy [--galaxy-3d] [--galaxy-distance <pc>] [--galaxy-time <Myr>]\n"
                 "                            open the Milky Way map (zoom 1 pc - 80 kpc)\n"
+                "  --blackhole [--bh-distance <r_s>] [--bh-pitch <deg>] [--bh-doppler]\n"
+                "                            open the ray-traced Sgr A* close-up\n"
                 "  --screenshot <file.ppm>   render 5 deterministic frames, save the last, exit\n",
                 EXOSIM_VERSION);
 }
@@ -86,6 +88,14 @@ int main(int argc, char** argv) {
             opt.galaxy = true;
             continue;
         }
+        if (std::strcmp(a, "--blackhole") == 0) {
+            opt.blackHole = true;
+            continue;
+        }
+        if (std::strcmp(a, "--bh-doppler") == 0) {
+            opt.blackHole = opt.bhDoppler = true;
+            continue;
+        }
         if (std::strcmp(a, "--galaxy-3d") == 0) {
             opt.galaxy = opt.galaxy3d = true;
             continue;
@@ -111,7 +121,16 @@ int main(int argc, char** argv) {
             opt.inspectPlanet = v;
         else if (std::strcmp(a, "--moon") == 0)
             opt.inspectMoon = std::atoi(v);
-        else if (std::strcmp(a, "--galaxy-distance") == 0) {
+        else if (std::strcmp(a, "--bh-distance") == 0) {
+            opt.blackHole = true;
+            opt.bhDistance = std::atof(v);
+        } else if (std::strcmp(a, "--bh-pitch") == 0) {
+            opt.blackHole = true;
+            opt.bhPitchDeg = std::atof(v);
+        } else if (std::strcmp(a, "--galaxy-time") == 0) {
+            opt.galaxy = true;
+            opt.galaxyTimeMyr = std::atof(v);
+        } else if (std::strcmp(a, "--galaxy-distance") == 0) {
             opt.galaxy = true;
             opt.galaxyDistancePc = std::atof(v);
         } else if (std::strcmp(a, "--flyby") == 0)

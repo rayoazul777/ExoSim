@@ -20,7 +20,7 @@ if(CMAKE_HOST_WIN32 AND (NOT CMAKE_TOOLCHAIN_FILE OR NOT EXISTS "${CMAKE_TOOLCHA
     endif()
 endif()
 
-project(ExoSim VERSION 0.8.0 LANGUAGES CXX)
+project(ExoSim VERSION 0.9.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -58,6 +58,8 @@ add_library(ExoSimCore STATIC
     src/MissionTimeline.cpp
     src/Lambert.cpp
     src/Porkchop.cpp
+    src/NBodyEphemeris.cpp
+    src/BlackHole.cpp
     src/GravityAssist.cpp
     src/Log.cpp
     src/Config.cpp
@@ -73,9 +75,15 @@ target_include_directories(ExoSimCore PUBLIC src)
 target_link_libraries(ExoSimCore PUBLIC glm::glm nlohmann_json::nlohmann_json)
 
 add_executable(ExoSimTests tests/test_physics.cpp tests/test_engineering.cpp tests/test_horizons.cpp tests/test_lambert.cpp
- tests/test_galaxy.cpp)
+ tests/test_galaxy.cpp
+ tests/test_nbody.cpp)
 target_link_libraries(ExoSimTests PRIVATE ExoSimCore)
 target_compile_definitions(ExoSimTests PRIVATE EXOSIM_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
+
+# Offline: refit the N-body ephemeris's initial conditions to JPL Horizons
+# (writes src/EphemerisFit.inc). Not part of the normal build or tests.
+add_executable(FitEphemeris EXCLUDE_FROM_ALL tools/fit_ephemeris.cpp)
+target_link_libraries(FitEphemeris PRIVATE ExoSimCore)
 add_test(NAME physics_and_data_validation COMMAND ExoSimTests)
 
 if(EXOSIM_BUILD_APP)
@@ -103,6 +111,7 @@ if(EXOSIM_BUILD_APP)
         src/ui/PorkchopPanel.cpp
         src/ui/GalaxyPanel.cpp
         src/scene/GalaxyScene.cpp
+        src/scene/BlackHoleScene.cpp
     )
     target_include_directories(ExoSim PRIVATE src)
     target_compile_definitions(ExoSim PRIVATE EXOSIM_VERSION="${PROJECT_VERSION}")

@@ -32,8 +32,21 @@ void DrawControlPanel(AppContext& ctx) {
     ImGui::Text("Sim date: %s", MissionPlanner::DayToCalendar(sim.day()).c_str());
     ImGui::SameLine();
     if (ImGui::SmallButton("Today")) sim.apply(Command::Day(MissionPlanner::NowDaysSinceJ2000()));
-    ImGui::TextDisabled(currentSystem.isHome ? "(Sol: real J2000-based planet positions)"
-                                             : "(exoplanet orbital phases are unknown - positions illustrative)");
+    if (currentSystem.isHome) {
+        ImGui::TextDisabled("(Sol: N-body ephemeris fitted to JPL DE441, 1900-2100)");
+    } else {
+        int known = 0, total = 0;
+        for (size_t idx : currentSystem.planetIndices) {
+            ++total;
+            if (sim.planets()[idx].phaseSource != PhaseSource::Unknown) ++known;
+        }
+        if (known == total)
+            ImGui::TextDisabled("(real orbital positions: from transit / periastron times)");
+        else if (known > 0)
+            ImGui::TextDisabled("(real positions for %d of %d planets; the rest illustrative)", known, total);
+        else
+            ImGui::TextDisabled("(no transit or periastron time - positions illustrative)");
+    }
     float epoch = sim.skyEpochOffsetYears();
     if (ImGui::SliderFloat("Sky epoch (years from now)", &epoch, -100000.0f, 100000.0f, "%.0f")) {
         sim.apply(Command::SkyEpoch(epoch));

@@ -75,6 +75,21 @@ bool Dataset::LoadFromFile(const std::string& path, std::vector<PlanetRecord>& o
         p.elements.inclinationDeg = numOr(row, "pl_orbincl", 0.0);
         p.elements.inclinationMeasured = row.contains("pl_orbincl") && !row["pl_orbincl"].is_null();
         p.elements.argPeriapsisDeg = numOr(row, "pl_orblper", 0.0);
+        // Real orbital phase when the Archive has an epoch (BJD; values below
+        // 2.4e6 would be truncated BJDs, which we don't guess at).
+        const double tranmid = numOr(row, "pl_tranmid", 0.0), tper = numOr(row, "pl_orbtper", 0.0);
+        const bool hasOmega = row.contains("pl_orblper") && row["pl_orblper"].is_number();
+        if (tranmid > 2.4e6) {
+            p.phaseEpochDays = tranmid - 2451545.0;
+            p.elements.meanAnomalyAtEpochDeg = OrbitPhase::MeanAnomalyFromTransit(
+                p.phaseEpochDays, period, p.elements.eccentricity, hasOmega ? p.elements.argPeriapsisDeg : 90.0);
+            if (!hasOmega) p.elements.argPeriapsisDeg = 90.0; // circular convention: transit at f = 0
+            p.phaseSource = PhaseSource::Transit;
+        } else if (tper > 2.4e6) {
+            p.phaseEpochDays = tper - 2451545.0;
+            p.elements.meanAnomalyAtEpochDeg = OrbitPhase::MeanAnomalyFromPeriastron(p.phaseEpochDays, period);
+            p.phaseSource = PhaseSource::Periastron;
+        }
         p.massJupiter = numOr(row, "pl_bmassj", 0.0);
         p.radiusJupiter = numOr(row, "pl_radj", 0.0);
         p.densityGcm3 = numOr(row, "pl_dens", 0.0);
@@ -167,6 +182,11 @@ std::vector<PlanetRecord> Dataset::DemoSolarSystem() {
         el.rateMeanLong = s.dL;
         el.rateLongPeri = s.dvarpi;
         el.rateNode = s.dnode;
+        static const char* kEphemNames[] = {"Mercury", "Venus", "Earth", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune"};
+        for (int b = 0; b < 8; ++b)
+            if (p.name == kEphemNames[b]) el.ephemerisBody = b;
+        el.ephemerisIsEarth = p.name == "Earth";
+        p.phaseSource = PhaseSource::Ephemeris;
         p.densityGcm3 = s.density;
         p.eqTempK = s.eqTempK;
         p.radiusJupiter = s.radiusJup;
@@ -398,6 +418,7 @@ void Dataset::LoadDwarfPlanets(const std::string& path, std::vector<PlanetRecord
             m0 = std::fmod(m0, 360.0);
             if (m0 < 0.0) m0 += 360.0;
             p.elements.meanAnomalyAtEpochDeg = m0;
+            p.phaseSource = PhaseSource::Ephemeris;
         }
 
         double diameterKm = numOr(row, "diameter_km", 0.0);
@@ -488,8 +509,10 @@ void Dataset::LoadDoubleStars(const std::string& path, std::vector<StarSystem>& 
         return;
     }
 
+    constexpr double kMatchRadiusArcsec = 10.0; // arcsec-precise WDS positions
     struct Pair {
         double ra, dec, sepArcsec;
+        double matchRadiusArcsec; // 10" for arcsec-precise rows; wider for coarse (1') positions
     };
     std::vector<Pair> pairs;
     pairs.reserve(root.size());
@@ -497,31 +520,35 @@ void Dataset::LoadDoubleStars(const std::string& path, std::vector<StarSystem>& 
         double ra = numOr(row, "ra_deg", -1.0), dec = numOr(row, "dec_deg", -999.0);
         double sep = numOr(row, "sep_arcsec", -1.0);
         if (ra < 0.0 || dec < -90.0 || sep <= 0.0) continue;
-        pairs.push_back({ra, dec, sep});
+        // pos_err_arcsec: present when the source flags coarse positions (HEASARC's WDS copy).
+        pairs.push_back({ra, dec, sep, std::max(kMatchRadiusArcsec, numOr(row, "pos_err_arcsec", 0.0))});
     }
+    double maxRadius = kMatchRadiusArcsec;
+    for (const Pair& p : pairs) maxRadius = std::max(maxRadius, p.matchRadiusArcsec);
     // Sort by declination so each lookup only scans a thin dec band
     // instead of every WDS entry for every system.
     std::sort(pairs.begin(), pairs.end(), [](const Pair& a, const Pair& b) { return a.dec < b.dec; });
 
-    constexpr double kMatchRadiusArcsec = 10.0; // WDS positions are ~arcsec-precise at best
     constexpr double kDegToRad = 3.14159265358979323846 / 180.0;
     int matched = 0;
 
     for (auto& sys : systems) {
         if (sys.numStars <= 1 || sys.companions.empty() || sys.distPc <= 0.0) continue;
-        double tol = kMatchRadiusArcsec / 3600.0;
+        double tol = maxRadius / 3600.0;
         auto lo =
             std::lower_bound(pairs.begin(), pairs.end(), sys.hostDecDeg - tol, [](const Pair& p, double d) { return p.dec < d; });
         double bestDist = 1e9;
         const Pair* best = nullptr;
         for (auto it = lo; it != pairs.end() && it->dec <= sys.hostDecDeg + tol; ++it) {
-            double dRa = (it->ra - sys.hostRaDeg) * std::cos(sys.hostDecDeg * kDegToRad);
+            // Wrap the RA difference BEFORE scaling by cos(dec).
+            double dRa = it->ra - sys.hostRaDeg;
             if (dRa > 180.0)
                 dRa -= 360.0;
             else if (dRa < -180.0)
                 dRa += 360.0;
+            dRa *= std::cos(sys.hostDecDeg * kDegToRad);
             double dist = std::sqrt(dRa * dRa + (it->dec - sys.hostDecDeg) * (it->dec - sys.hostDecDeg)) * 3600.0;
-            if (dist < kMatchRadiusArcsec && dist < bestDist) {
+            if (dist < it->matchRadiusArcsec && dist < bestDist) {
                 bestDist = dist;
                 best = &*it;
             }

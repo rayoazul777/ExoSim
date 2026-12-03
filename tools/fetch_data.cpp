@@ -65,9 +65,9 @@ const std::string kTapBase = "https://exoplanetarchive.ipac.caltech.edu/TAP/sync
 // Same columns as fetch_exoplanets.py's COLUMNS / STELLARHOSTS_COLUMNS -
 // see that file's comments for why each one is here.
 const std::vector<std::string> kPlanetColumns = {
-    "pl_name", "hostname", "pl_orbper", "pl_orbsmax", "pl_orbeccen", "pl_orbincl", "pl_orblper", "pl_bmassj",
-    "pl_radj", "pl_dens",  "pl_eqt",    "pl_insol",   "st_mass",     "st_rad",     "st_teff",    "st_spectype",
-    "sy_snum", "sy_dist",  "ra",        "dec",        "glat",        "glon",
+    "pl_name",   "hostname", "pl_orbper", "pl_orbsmax", "pl_orbeccen", "pl_orbincl", "pl_orblper", "pl_tranmid", "pl_orbtper",
+    "pl_bmassj", "pl_radj",  "pl_dens",   "pl_eqt",     "pl_insol",    "st_mass",    "st_rad",     "st_teff",    "st_spectype",
+    "sy_snum",   "sy_dist",  "sy_plx",    "ra",         "dec",         "glat",       "glon",
 };
 
 const std::vector<std::string> kStellarHostColumns = {

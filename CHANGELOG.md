@@ -4,6 +4,71 @@ Versions 0.1–0.5 were reconstructed from the development history (there
 were no release tags at the time). The README describes only the
 **current** state; historical behavior lives here.
 
+## 0.9.0: N-body ephemeris, real exoplanet phases, a turning Galaxy and Sgr A*
+
+**Added**
+- **N-body planetary ephemeris.** The Sun and eight planets are
+  integrated together, with the Sun's general-relativistic term, from
+  J2000 initial conditions FITTED to JPL Horizons DE441
+  (`tools/fit_ephemeris`, Levenberg-Marquardt on every other epoch).
+  - Held-out error is at most 0.06" for every planet, 1952-2048; v0.8 was
+    18-553" (Jupiter is about 10,000x better).
+  - Fitted on 1950-2010 only, it predicts 2012-2050 equally well.
+  - Mercury's relativistic perihelion advance comes out at 43.02"/century.
+  - The app integrates a 1900-2100 table at startup (~1 s, in parallel
+    with loading) and uses it everywhere: display, missions, porkchops
+    and flybys. Standish's elements remain the fallback outside that span.
+- **Real exoplanet orbital phases.** `pl_tranmid` (transit midtime) or
+  `pl_orbtper` (periastron time) fix where a planet is on its orbit, so
+  planets in a system line up toward Earth at their real transit times.
+  The control window says how many planets in the system are real
+  versus illustrative.
+- **The Galaxy turns.** "Galactic time" plays the Milky Way's rotation:
+  - Stars follow the rotation curve (229 km/s at the Sun, Eilers et
+    al. 2019).
+  - The arms are a density wave turning at 28.2 km/s/kpc (Dias et
+    al. 2019): young blue stars are born in them, drift out and fade.
+  - The bar turns at 39 km/s/kpc.
+  - The Sun and the real hosts orbit (one galactic year is 219 Myr).
+  - All of it is animated in the vertex shader, and the C++ reference
+    is tested (GAL-23...29).
+- **Sgr A*, ray-traced, in the style of Interstellar's Gargantua.**
+  - Every pixel's light ray is integrated along a Schwarzschild null
+    geodesic, so the disk is lensed over and under the shadow, with a
+    photon ring and lensed star field.
+  - Optional Doppler beaming gives the physically asymmetric view.
+  - Enter it from the map (scroll into the Galactic Center, click it, or
+    "Visit Sgr A*"), or start with `--blackhole`.
+  - The C++ twin of the integrator reproduces the shadow edge
+    (2.5975 vs 2.5981 r_s) and Einstein's weak-field deflection, and
+    predicts Sgr A*'s shadow at 53.9 uas (EHT: 51.8 +- 2.3).
+- `--galaxy-time <Myr>`, `--blackhole`, `--bh-distance`, `--bh-pitch`,
+  `--bh-doppler`.
+- 42 new checks (NB, PH, BH, GAL-8c and 23-29, EPH-*-NB): 223 in total.
+
+**Changed**
+- `fetch_exoplanets.py` fetches `pl_tranmid`, `pl_orbtper` and `sy_plx`,
+  and composite distances from `pscomppars` (`host_distances.json`).
+  The Milky Way map falls back through `ps` -> parallax -> `stellarhosts`
+  -> `pscomppars` for hosts with no distance (TRAPPIST-1 among them).
+- `fetch_exoplanets.py` ends with an OK/FAILED summary per file, so a
+  failed source (e.g. VizieR) can't scroll by unnoticed.
+- The Hipparcos and double-star catalogs now come from NASA HEASARC first,
+  falling back to CDS VizieR (`--prefer-vizier` flips the order;
+  `--skip-vizier` never tries it). The script reads TAP's VOTable replies,
+  including the binary encodings, and transient server errors are retried.
+  `--skip-archive` re-runs only the non-Archive sources.
+- Double-star matching uses each row's stated position precision:
+  HEASARC's copy of the WDS is mostly 1′-precise, so those rows match
+  within 100″ while arcsecond rows keep 10″.
+
+**Fixed**
+- Double-star matching wrapped RA across 0°/360° after scaling by
+  cos(dec), so hosts within a few arcseconds of RA = 0 never matched.
+- The black-hole shader's noise function was named `noise2`, a reserved
+  GLSL built-in. Mesa accepted it but the reference compiler (and
+  stricter drivers) reject it. It is now `valueNoise`.
+
 ## 0.8.0: Trajectory design, validation and the Milky Way map
 
 **Added**

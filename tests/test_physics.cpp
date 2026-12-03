@@ -120,7 +120,13 @@ void testKepler() {
 // Note: Standish's Earth elements describe the Earth-Moon BARYCENTER, while
 // published perihelion/equinox times refer to Earth's centre - the Moon
 // shifts Earth's perihelion by up to ~1-2 days, hence the looser tolerance.
-void testEphemeris() {
+// `nbody`: the second run, once the N-body ephemeris table is ready (the
+// same KeplerOrbit calls then return ephemeris positions, Earth geocentric).
+// IDs gain a "-NB" suffix and the tolerances tighten to the published
+// times' own precision.
+void testEphemeris(bool nbody) {
+    auto id = [&](const char* base) { return nbody ? std::string(base) + "-NB" : std::string(base); };
+    auto tol = [&](double standish, double nb) { return nbody ? nb : standish; };
     auto sol = Dataset::DemoSolarSystem();
     KeplerOrbit earth(solPlanet(sol, "Earth").elements);
     auto relLon = [&](const char* name) {
@@ -130,15 +136,15 @@ void testEphemeris() {
     };
 
     double eq = root([&](double d) { return wrap180(lonDeg(earth.positionAtTime(d)) - 180.0); }, 9565.0, 9585.0);
-    check("EPH-1", "2026 March equinox (Earth helio. longitude = 180 deg)", 9575.115, eq, 0.5, "days since J2000",
+    check(id("EPH-1"), "2026 March equinox (Earth helio. longitude = 180 deg)", 9575.115, eq, tol(0.5, 0.5), "days since J2000",
           "Published: 2026-03-20 14:46 UTC");
     // The model's frame is the FIXED J2000 ecliptic/equinox, but published
     // equinoxes use the equinox OF DATE, which precesses at ~50.29"/yr. Over
     // 26.22 yr that's 0.3663 deg, which Earth covers in 0.3716 days - so the
     // J2000-frame crossing is expected ~0.37 d AFTER the published time.
     const double precessionDays = (50.29 * 26.22 / 3600.0) / 0.9856;
-    check("EPH-1b", "2026 March equinox, corrected for precession of the equinoxes", 9575.115 + precessionDays, eq, 0.1,
-          "days since J2000", "Published time + 50.29\"/yr general precession");
+    check(id("EPH-1b"), "2026 March equinox, corrected for precession of the equinoxes", 9575.115 + precessionDays, eq,
+          tol(0.1, 0.01), "days since J2000", "Published time + 50.29\"/yr general precession");
 
     double best = 1e9, bestDay = 0.0;
     for (int i = 0; i <= 4000; ++i) {
@@ -149,16 +155,16 @@ void testEphemeris() {
             bestDay = d;
         }
     }
-    check("EPH-2", "2026 perihelion date", 9499.219, bestDay, 2.0, "days since J2000",
+    check(id("EPH-2"), "2026 perihelion date", 9499.219, bestDay, tol(2.0, 0.05), "days since J2000",
           "Published: 2026-01-03 17:16 UTC (Earth centre; model is EM barycentre)");
-    check("EPH-3", "Perihelion distance a(1-e)", 0.98329, best, 1e-4, "AU", "Published: 0.98329 AU (Standish a, e)");
+    check(id("EPH-3"), "Perihelion distance a(1-e)", 0.98329, best, 1e-4, "AU", "Published: 0.98329 AU (Standish a, e)");
 
-    check("EPH-4", "Mars opposition (Jan 2025)", 9146.606, root(relLon("Mars"), 9130.0, 9165.0), 2.0, "days since J2000",
-          "Published: 2025-01-16 02:32 UTC");
-    check("EPH-5", "Jupiter opposition (Dec 2024)", 9107.375, root(relLon("Jupiter"), 9090.0, 9125.0), 2.0, "days since J2000",
-          "Published: 2024-12-07 ~21:00 UTC");
-    check("EPH-6", "Saturn opposition (Sep 2025)", 9394.708, root(relLon("Saturn"), 9375.0, 9415.0), 2.0, "days since J2000",
-          "Published: 2025-09-21 ~05:00 UTC");
+    check(id("EPH-4"), "Mars opposition (Jan 2025)", 9146.606, root(relLon("Mars"), 9130.0, 9165.0), tol(2.0, 0.05),
+          "days since J2000", "Published: 2025-01-16 02:32 UTC");
+    check(id("EPH-5"), "Jupiter opposition (Dec 2024)", 9107.375, root(relLon("Jupiter"), 9090.0, 9125.0), tol(2.0, 0.1),
+          "days since J2000", "Published: 2024-12-07 ~21:00 UTC");
+    check(id("EPH-6"), "Saturn opposition (Sep 2025)", 9394.708, root(relLon("Saturn"), 9375.0, 9415.0), tol(2.0, 0.1),
+          "days since J2000", "Published: 2025-09-21 ~05:00 UTC");
 }
 
 // ---------------- Mission planner vs closed-form Hohmann ----------------
@@ -255,6 +261,32 @@ void testData() {
           "Definition of the parsec");
     check("DAT-2", "No WDS match -> separation left unknown (0)", 0.0, sys[1].companions[0].projectedSepAU, 0.0, "AU",
           "Expected behaviour");
+
+    // Coarse positions (HEASARC's WDS copy: 1' precision) match within their
+    // stated error; precise rows still need 10". And RA wraps at 0/360 deg.
+    std::vector<StarSystem> more(3);
+    for (auto& m : more) {
+        m.numStars = 2;
+        m.companions.resize(1);
+        m.distPc = 10.0;
+    }
+    more[0].hostRaDeg = 50.0; // 60" from a coarse row  -> matched
+    more[0].hostDecDeg = 10.0 + 60.0 / 3600.0;
+    more[1].hostRaDeg = 70.0; // 60" from a precise row -> not matched
+    more[1].hostDecDeg = 10.0 + 60.0 / 3600.0;
+    more[2].hostRaDeg = 359.9995; // 3.6" across RA = 0 at dec 60 -> matched
+    more[2].hostDecDeg = 60.0;
+    Dataset::LoadDoubleStars(writeTemp("exosim_ds2.json",
+                                       R"([{"ra_deg":50.0,"dec_deg":10.0,"sep_arcsec":3.0,"pos_err_arcsec":100.0},
+                                           {"ra_deg":70.0,"dec_deg":10.0,"sep_arcsec":3.0},
+                                           {"ra_deg":0.0005,"dec_deg":60.0,"sep_arcsec":4.0}])"),
+                             more);
+    check("DAT-2b", "Coarse (1') WDS row matches a host 60\" away", 30.0, more[0].companions[0].projectedSepAU, 1e-9, "AU",
+          "HEASARC WDS Precision_Flag = L");
+    check("DAT-2c", "Precise WDS row does not match a host 60\" away", 0.0, more[1].companions[0].projectedSepAU, 0.0, "AU",
+          "10\" match radius");
+    check("DAT-2d", "Match across RA = 0/360 deg", 40.0, more[2].companions[0].projectedSepAU, 1e-9, "AU",
+          "RA wrap before cos(dec)");
 
     std::vector<PlanetRecord> planets;
     bool ok = Dataset::LoadFromFile(writeTemp("exosim_bad.json", "{ this is not json"), planets);
@@ -386,7 +418,7 @@ void testFlightSoftware() {
 int main(int argc, char** argv) {
     bool markdown = argc > 1 && std::string(argv[1]) == "--markdown";
     testKepler();
-    testEphemeris();
+    testEphemeris(false);
     testMission();
     testTime();
     testData();
@@ -396,6 +428,10 @@ int main(int argc, char** argv) {
     testHorizons();
     testLambert();
     testGalaxy();
+    testPhases();
+    testBlackHole();
+    testNBody();
+    testEphemeris(true); // same events, now from the N-body ephemeris
 
     int failed = 0;
     if (markdown) {

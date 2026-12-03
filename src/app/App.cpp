@@ -1,3 +1,4 @@
+#include "NBodyEphemeris.h"
 #include "app/App.h"
 #include "app/AppContext.h"
 #include "app/Input.h"
@@ -5,6 +6,7 @@
 #include "Log.h"
 #include "MissionPlanner.h"
 #include "Renderer.h"
+#include "scene/BlackHoleScene.h"
 #include "scene/GalaxyScene.h"
 #include "scene/Scenes.h"
 #include "scene/SystemScene.h"
@@ -66,6 +68,8 @@ bool ApplyStartupOptions(AppContext& ctx, const AppOptions& opt) {
         OpenGalaxyMap(ctx);
         GalaxyView& g = ctx.view.galaxy;
         g.topDown = !opt.galaxy3d;
+        g.timeMyr = opt.galaxyTimeMyr;
+        if (ctx.screenshotMode || opt.galaxyTimeMyr != 0.0) g.playing = false; // deterministic frames
         if (opt.galaxyDistancePc > 0.0) {
             g.distance = g.distanceGoal = opt.galaxyDistancePc;
             // Zoomed in: center on the selected host (or the Sun).
@@ -75,6 +79,14 @@ bool ApplyStartupOptions(AppContext& ctx, const AppOptions& opt) {
                 g.target = g.targetGoal = c;
             }
         }
+    }
+    if (opt.blackHole) {
+        ctx.view.mode = ViewMode::BlackHole;
+        BlackHoleView& b = ctx.view.blackHole;
+        if (opt.bhDistance > 0.0) b.distance = opt.bhDistance;
+        if (opt.bhPitchDeg > -900.0) b.pitch = opt.bhPitchDeg * 3.14159265358979 / 180.0;
+        b.doppler = opt.bhDoppler;
+        b.timeRs = 1000.0; // a developed, sheared disk pattern
     }
     if (opt.scenarioBody.empty()) return true;
     int found = sim.findTarget(opt.scenarioBody);
@@ -120,6 +132,8 @@ void SaveRecording(AppContext& ctx, const std::string& path) {
 } // namespace
 
 int RunApp(const AppOptions& opt) {
+    // Integrate the planetary ephemeris (~1 s) while the window and catalog load.
+    Ephem::StartBuilding();
     if (!glfwInit()) {
         Log::Error("app", "Failed to init GLFW");
         return -1;
@@ -175,6 +189,9 @@ int RunApp(const AppOptions& opt) {
         }
         startDay = replay->startDay;
     }
+    // Positions must not depend on whether the ephemeris finished in time
+    // (replays would diverge), so wait for it before the simulation starts.
+    Ephem::Shared();
     SimulationState sim(Catalog::Load(cfg.dataDir), startDay);
     sim.apply(Command::Speed(cfg.speedDaysPerSec));
     sim.apply(Command::WarpToEvents(cfg.warpToEvents));
@@ -241,6 +258,7 @@ int RunApp(const AppOptions& opt) {
         }
         ctx.view.planetSpinAngle += dt * 0.4f;
         if (ctx.view.mode == ViewMode::Galaxy) ctx.view.galaxy.update(dt);
+        if (ctx.view.mode == ViewMode::BlackHole && !ctx.screenshotMode) ctx.view.blackHole.update(dt);
         systemScene.syncWithState(ctx); // picks up replayed system/sky changes
 
         // Ease the system-view camera toward its target (scale can differ by
@@ -260,6 +278,7 @@ int RunApp(const AppOptions& opt) {
             case ViewMode::PlanetDetail: RenderDetailScene(ctx); break;
             case ViewMode::Landing: RenderLandingScene(ctx); break;
             case ViewMode::Galaxy: galaxyScene.render(ctx); break;
+            case ViewMode::BlackHole: RenderBlackHoleScene(ctx); break;
         }
         crt.endSceneAndPresent(static_cast<float>(now));
 
@@ -273,6 +292,7 @@ int RunApp(const AppOptions& opt) {
                 galaxyScene.drawOverlay(ctx);
                 DrawGalaxyPanel(ctx);
                 break;
+            case ViewMode::BlackHole: DrawBlackHolePanel(ctx); break;
             case ViewMode::System:
                 if (ctx.replaying()) ImGui::BeginDisabled();
                 DrawControlPanel(ctx);

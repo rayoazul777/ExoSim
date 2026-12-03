@@ -19,6 +19,11 @@ struct AppOptions {
     bool logScale = false; // --log-scale
     bool galaxy = false; // --galaxy: open the Milky Way map
     bool galaxy3d = false; // --galaxy-3d: ... in the 3-D view
+    bool blackHole = false; // --blackhole: open the Sgr A* close-up
+    double bhDistance = -1.0; // --bh-distance <r_s>
+    double bhPitchDeg = -999.0; // --bh-pitch <deg above the disk>
+    bool bhDoppler = false; // --bh-doppler
+    double galaxyTimeMyr = 0.0; // --galaxy-time <Myr>: galactic rotation time (paused)
     double galaxyDistancePc = -1.0; // --galaxy-distance <pc>: camera distance (zoom); < 5 kpc centers on the current host
     // Session recording / replay:
     std::string recordPath; // --record <file.jsonl>: record from startup, save on exit

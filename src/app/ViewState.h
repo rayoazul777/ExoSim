@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include <string>
 #include <vector>
 #include <glm/glm.hpp>
@@ -12,7 +13,7 @@ class SimulationState;
 
 // Presentation state: which view is showing and how. None of this affects
 // the simulation, so it's not recorded or replayed (see Command.h).
-enum class ViewMode { System, PlanetDetail, Landing, Galaxy };
+enum class ViewMode { System, PlanetDetail, Landing, Galaxy, BlackHole };
 
 struct DetailView {
     size_t planetIdx = 0;
@@ -51,6 +52,12 @@ struct GalaxyView {
     int hovered = -1, selected = -1; // indices into GalaxyScene::hosts()
     char search[64] = "";
     bool opened = false; // first open frames the whole Galaxy
+    // Galactic time (Myr from today). Playing, the Galaxy turns: stars on the
+    // rotation curve, arms and bar as rigid patterns; the camera target is
+    // carried along its own circular orbit, so a followed star stays centered.
+    double timeMyr = 0.0;
+    bool playing = true;
+    float myrPerSecond = 5.0f;
 
     glm::dmat4 viewProj(double aspect) const;
     // Screen-space basis in world units per pixel (for panning / zoom-at-cursor).
@@ -62,6 +69,28 @@ struct GalaxyView {
     void flyTo(const glm::dvec3& pc, double distancePc);
     void update(float dt); // eases toward flyTo goals
     double fieldWidthPc(double aspect) const { return 2.0 * distance * kTanHalfFov * aspect; }
+};
+
+// Sgr A* close-up: an orbiting camera around the ray-traced black hole, in
+// Schwarzschild radii. The default frames the "Interstellar" shot - the
+// camera a few degrees above a thin, bright disk.
+struct BlackHoleView {
+    double distance = 24.0; // r_s
+    double yaw = 0.0, pitch = 0.075; // rad; pitch ~4 deg above the disk plane
+    bool autoOrbit = true;
+    bool doppler = false;
+    bool showDisk = true;
+    double timeRs = 0.0; // disk time, r_s/c
+    float timeScale = 40.0f; // r_s/c per real second (Sgr A*: 1 r_s/c = 42 s)
+    void rotate(double dxPx, double dyPx) {
+        yaw -= dxPx * 0.005;
+        pitch = std::clamp(pitch + dyPx * 0.004, -1.45, 1.45);
+    }
+    void zoom(double factor) { distance = std::clamp(distance * factor, 4.0, 400.0); }
+    void update(float dt) {
+        timeRs += static_cast<double>(dt) * timeScale;
+        if (autoOrbit) yaw += static_cast<double>(dt) * 0.02;
+    }
 };
 
 struct ViewState {
@@ -78,6 +107,7 @@ struct ViewState {
     bool flybyOpen = false;
     int flybySequence = 0;
     GalaxyView galaxy;
+    BlackHoleView blackHole;
 
     // Opens the Detail view on a planet (moonIndex -1) or one of its moons.
     void enterDetail(const SimulationState& sim, size_t planetIdx, int moonIndex);

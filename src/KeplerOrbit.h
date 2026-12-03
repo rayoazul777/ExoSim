@@ -23,7 +23,24 @@ struct OrbitalElements {
     double longPerihelionDeg = 0.0; // varpi0 at epoch (= node + argPeriapsis)
     double rateA = 0.0, rateE = 0.0, rateIncl = 0.0; // AU/cy, 1/cy, deg/cy
     double rateMeanLong = 0.0, rateLongPeri = 0.0, rateNode = 0.0; // deg/cy
+
+    // Sol planets: index into the N-body ephemeris (Ephem::Body), or -1.
+    // When the shared ephemeris table is ready and covers the date,
+    // positions and velocities come from it instead of these elements.
+    int ephemerisBody = -1;
+    bool ephemerisIsEarth = false; // geocenter rather than the Earth-Moon barycenter
 };
+
+// Orbital phase from observed epochs, so exoplanets sit where they really
+// are instead of at an arbitrary point of their orbit. Both return the mean
+// anomaly at J2000 (deg, [0, 360)); times are days from J2000 (BJD_TDB - 2451545).
+namespace OrbitPhase {
+// Mid-transit = inferior conjunction: true anomaly f = 90 deg - omega (Winn 2010, eq. 6;
+// omega is the planet's argument of periastron, 90 deg when unknown/circular).
+double MeanAnomalyFromTransit(double transitDays, double periodDays, double eccentricity, double omegaDeg);
+// Time of periastron passage: M = 0 there.
+double MeanAnomalyFromPeriastron(double periastronDays, double periodDays);
+} // namespace OrbitPhase
 
 // Solves Kepler's equation and propagates a single planet's
 // position/velocity in AU over time. This is intentionally plain

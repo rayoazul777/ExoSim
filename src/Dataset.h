@@ -62,12 +62,17 @@ struct StarCatalogEntry {
     double parallaxMas = 0.0; // <= 0 = unmeasured/unreliable -> treated as infinitely distant
 };
 
+// Where a planet's position along its orbit comes from.
+enum class PhaseSource { Unknown, Transit, Periastron, Ephemeris };
+
 struct PlanetRecord {
     std::string name;
     std::string hostStar;
     OrbitalElements elements;
     double massJupiter = 0.0; // pl_bmassj, for point-size / info panel
     double radiusJupiter = 0.0; // pl_radj
+    PhaseSource phaseSource = PhaseSource::Unknown;
+    double phaseEpochDays = 0.0; // the transit / periastron time used (days from J2000)
 
     // Fields used to sharpen composition/atmosphere estimates - real
     // Archive measurements, not fabricated. Density in particular is far

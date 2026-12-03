@@ -1,3 +1,4 @@
+#include "NBodyEphemeris.h"
 #include "app/SelfTest.h"
 #include "Dataset.h"
 #include "MissionPlanner.h"
@@ -60,6 +61,9 @@ int RunReplayVerify(const std::string& path, const std::string& dataDir) {
         std::printf("Replay: %s has no end record (recording not finished?)\n", path.c_str());
         return 2;
     }
+    // Positions must not depend on whether the ephemeris finished in time
+    // (replays would diverge), so wait for it before the simulation starts.
+    Ephem::Shared();
     SimulationState sim(Catalog::Load(dataDir), file.startDay);
     if (file.planets != sim.planets().size() || file.systems != sim.systems().size())
         std::printf("Replay: WARNING catalog differs from the recording's (%llu/%llu planets/systems recorded, %zu/%zu now)\n",

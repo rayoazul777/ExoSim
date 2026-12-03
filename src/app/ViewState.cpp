@@ -3,6 +3,7 @@
 #include "sim/SimulationState.h"
 
 #include <glm/gtc/matrix_transform.hpp>
+#include "galaxy/GalaxyModel.h"
 #include <algorithm>
 #include <cmath>
 
@@ -91,6 +92,15 @@ void GalaxyView::flyTo(const glm::dvec3& pc, double distancePc) {
 }
 
 void GalaxyView::update(float dt) {
+    if (playing && myrPerSecond != 0.0f) {
+        const double dT = static_cast<double>(dt) * myrPerSecond;
+        timeMyr += dT;
+        auto carry = [dT](glm::dvec3& p) {
+            p = Galaxy::RotateAboutCenter(p, -Galaxy::AngularSpeedRadPerMyr(Galaxy::GalactocentricRadiusPc(p)) * dT);
+        };
+        carry(target);
+        carry(targetGoal);
+    }
     const double k = 1.0 - std::exp(-static_cast<double>(dt) * 4.0);
     target += (targetGoal - target) * k;
     // Ease zoom in log space so a 40 kpc -> 20 pc flight reads as a smooth dive.

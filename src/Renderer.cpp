@@ -520,14 +520,51 @@ const char* kCloudVS = R"(
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec4 aColor;
 layout(location = 2) in float aSize;
+layout(location = 3) in vec2 aParams; // (motion kind, seed) - see Galaxy::AnimatedPosition
 uniform mat4 uViewProj;
 uniform float uSizeScale;
 uniform float uAlpha;
+uniform float uTimeMyr;
+uniform vec2 uCenter; // Galactic Center (x, z), heliocentric pc
+uniform vec3 uCurve;  // v0 (km/s), slope (km/s/kpc), core radius (pc)
+uniform vec3 uPattern; // arm pattern speed, bar pattern speed (rad/Myr), young-star life (Myr)
 out vec4 vColor;
+const float KMS_TO_PC_MYR = 1.02271216;
+float omegaAt(float R) {
+    float rise = R / sqrt(R * R + uCurve.z * uCurve.z);
+    float riseSun = uCenter.x / sqrt(uCenter.x * uCenter.x + uCurve.z * uCurve.z);
+    float v = (uCurve.x + uCurve.y * (R - uCenter.x) * 0.001) * rise / riseSun;
+    return v * KMS_TO_PC_MYR / max(R, 1.0);
+}
+vec2 rotateAboutCenter(vec2 p, float a) {
+    vec2 g = vec2(p.x - uCenter.x, p.y);
+    float c = cos(a), s = sin(a);
+    return vec2(uCenter.x + c * g.x - s * g.y, s * g.x + c * g.y);
+}
 void main() {
-    gl_Position = uViewProj * vec4(aPos, 1.0);
-    gl_PointSize = max(aSize * uSizeScale, 1.0);
-    vColor = vec4(aColor.rgb, aColor.a * uAlpha);
+    vec3 p = aPos;
+    float alphaMul = 1.0, sizeMul = 1.0;
+    int kind = int(aParams.x + 0.5);
+    if (kind != 0) {
+        float R = length(vec2(p.x - uCenter.x, p.y));
+        float ang;
+        if (kind == 3) {
+            ang = -uPattern.y * uTimeMyr; // bar: rigid
+        } else if (kind == 2) {
+            // Born in the arm pattern `age` Myr ago, orbiting at Omega(R) since.
+            float L = uPattern.z;
+            float age = mod(aParams.y * L + uTimeMyr, L);
+            alphaMul = exp(-age / (0.4 * L)) * min(1.0, age / 2.0);
+            sizeMul = 1.0 + 0.6 * exp(-age / (0.2 * L)); // the youngest are the brightest
+            ang = -uPattern.x * (uTimeMyr - age) - omegaAt(R) * age;
+        } else {
+            ang = -omegaAt(R) * uTimeMyr; // disk and bulge: differential rotation
+        }
+        p.xy = rotateAboutCenter(p.xy, ang);
+    }
+    gl_Position = uViewProj * vec4(p, 1.0);
+    gl_PointSize = max(aSize * uSizeScale * sizeMul, 1.0);
+    vColor = vec4(aColor.rgb, aColor.a * uAlpha * alphaMul);
 }
 )";
 
@@ -540,6 +577,152 @@ void main() {
     float d = dot(c, c);
     if (d > 0.25) discard;
     FragColor = vec4(vColor.rgb, vColor.a * (1.0 - smoothstep(0.08, 0.25, d)));
+}
+)";
+
+// Full-screen triangle; the fragment shader traces one light ray per pixel.
+const char* kBlackHoleVS = R"(
+#version 330 core
+out vec2 vNdc;
+void main() {
+    vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2) * 2.0 - 1.0;
+    vNdc = p;
+    gl_Position = vec4(p, 0.0, 1.0);
+}
+)";
+
+// Schwarzschild null geodesics in units of r_s: x'' = -1.5 h^2 x / |x|^5,
+// velocity-Verlet with the step rule of BlackHole::StepSize (tested in C++,
+// BH-1..3). Each crossing of the y = 0 plane inside the disk adds disk light
+// (so the far side of the disk appears lensed over and under the shadow);
+// rays that escape sample a procedural star field in their final direction.
+const char* kBlackHoleFS = R"(
+#version 330 core
+in vec2 vNdc;
+out vec4 FragColor;
+uniform vec3 uCamPos, uCamRight, uCamUp, uCamFwd;
+uniform float uTanHalfFov, uAspect, uTime, uDiskIn, uDiskOut, uDoppler, uShowDisk;
+uniform int uMaxSteps;
+
+float hash13(vec3 p) {
+    p = fract(p * 0.1031);
+    p += dot(p, p.zyx + 31.32);
+    return fract((p.x + p.y) * p.z);
+}
+float hash12(vec2 p) {
+    vec3 q = fract(vec3(p.xyx) * 0.1031);
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x + q.y) * q.z);
+}
+float valueNoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash12(i), hash12(i + vec2(1, 0)), u.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), u.x), u.y);
+}
+float fbm(vec2 p) {
+    float s = 0.0, a = 0.5;
+    for (int i = 0; i < 4; ++i) {
+        s += a * valueNoise(p);
+        p *= 2.03;
+        a *= 0.5;
+    }
+    return s;
+}
+
+// Stars on the six faces of a cube around the camera (square cells, so
+// stars are round dots), at two densities, plus a faint glow of the
+// central bulge's star field along one band of the sky.
+vec3 starLayer(vec3 d, float density, float threshold) {
+    vec3 ad = abs(d);
+    float face;
+    vec2 uv;
+    if (ad.x >= ad.y && ad.x >= ad.z) { face = d.x > 0.0 ? 0.0 : 1.0; uv = d.yz / ad.x; }
+    else if (ad.y >= ad.z) { face = d.y > 0.0 ? 2.0 : 3.0; uv = d.xz / ad.y; }
+    else { face = d.z > 0.0 ? 4.0 : 5.0; uv = d.xy / ad.z; }
+    vec2 q = uv * density, cell = floor(q);
+    float h = hash13(vec3(cell, face));
+    if (h < threshold) return vec3(0.0);
+    vec2 c = cell + 0.5 + 0.6 * (vec2(hash13(vec3(cell, face + 7.0)), hash13(vec3(cell, face + 13.0))) - 0.5);
+    float dist = length(q - c);
+    float b = smoothstep(0.22, 0.0, dist) * (0.35 + 2.5 * (h - threshold) / (1.0 - threshold));
+    vec3 tint = mix(vec3(1.0, 0.78, 0.55), vec3(0.75, 0.85, 1.0), hash13(vec3(cell, face + 21.0)));
+    return tint * b;
+}
+
+vec3 background(vec3 d) {
+    vec3 col = starLayer(d, 110.0, 0.975) + 0.5 * starLayer(d, 260.0, 0.985);
+    float band = exp(-pow(dot(d, normalize(vec3(0.25, 1.0, 0.1))) * 5.0, 2.0));
+    col += vec3(0.022, 0.017, 0.013) * band * (0.5 + fbm(d.xz * 5.0 + d.y * 3.0));
+    return col;
+}
+
+vec3 diskEmission(vec3 p, vec3 rayDir, out float alpha) {
+    float r = length(p.xz);
+    alpha = 0.0;
+    if (r < uDiskIn || r > uDiskOut) return vec3(0.0);
+    float omega = sqrt(0.5 / (r * r * r)); // Keplerian, GM = 1/2
+    float phi = atan(p.z, p.x) + omega * uTime;
+    // Turbulent, sheared streaks: noise in (log r, phi), stretched along the orbit.
+    float n = fbm(vec2(log(r) * 9.0, phi * 3.0)) * 0.7 + fbm(vec2(log(r) * 30.0, phi * 9.0)) * 0.3;
+    float ring = 0.85 + 0.15 * sin(r * 4.0 + n * 9.0);
+    // Thin-disk temperature profile (Shakura-Sunyaev / Page-Thorne shape).
+    float x = uDiskIn / r;
+    float T = pow(x, 0.75) * pow(max(1.0 - sqrt(x), 0.0) + 0.02, 0.25) * 1.9;
+    vec3 hot = vec3(1.0, 0.92, 0.78), warm = vec3(1.0, 0.58, 0.22), cool = vec3(0.6, 0.2, 0.05);
+    vec3 col = mix(cool, mix(warm, hot, smoothstep(0.45, 0.95, T)), smoothstep(0.1, 0.5, T));
+    float I = (0.15 + 1.05 * T) * (0.45 + 0.9 * n) * ring;
+    I *= sqrt(max(1.0 - 1.0 / r, 0.0)); // gravitational redshift dims the inner edge
+    if (uDoppler > 0.5) {
+        // Relativistic beaming: D = 1 / (gamma (1 - beta . k)), I ~ D^3, colors shift.
+        vec3 vdir = normalize(vec3(-p.z, 0.0, p.x));
+        float beta = min(omega * r, 0.7);
+        float D = 1.0 / ((1.0 / sqrt(1.0 - beta * beta)) * (1.0 - beta * dot(vdir, -rayDir)));
+        I *= D * D * D;
+        col = mix(col, D > 1.0 ? vec3(0.8, 0.9, 1.0) : vec3(1.0, 0.35, 0.1), clamp(abs(D - 1.0) * 0.8, 0.0, 0.6));
+    }
+    float edge = smoothstep(uDiskIn, uDiskIn + 0.4, r) * (1.0 - smoothstep(uDiskOut - 5.0, uDiskOut, r));
+    alpha = clamp((0.55 + 0.45 * n) * edge * 1.15, 0.0, 0.97);
+    return col * I * edge;
+}
+
+float stepSize(float r) { return clamp(0.06 * r * r / (r + 2.0), 0.01, 1.5); }
+
+void main() {
+    vec3 dir = normalize(uCamFwd + vNdc.x * uTanHalfFov * uAspect * uCamRight + vNdc.y * uTanHalfFov * uCamUp);
+    vec3 x = uCamPos, v = dir;
+    vec3 Lm = cross(x, v);
+    float h2 = dot(Lm, Lm);
+    float escapeR = max(60.0, length(uCamPos) * 1.6);
+    vec3 a = -1.5 * h2 * x / pow(dot(x, x), 2.5);
+    vec3 col = vec3(0.0);
+    float trans = 1.0;
+    bool done = false;
+    for (int i = 0; i < uMaxSteps; ++i) {
+        float r = length(x);
+        if (r < 1.0) { done = true; break; } // inside the horizon: black
+        if (r > escapeR && dot(x, v) > 0.0) {
+            col += trans * background(normalize(v));
+            done = true;
+            break;
+        }
+        float ds = stepSize(r);
+        vec3 xn = x + v * ds + 0.5 * a * ds * ds;
+        vec3 an = -1.5 * h2 * xn / pow(dot(xn, xn), 2.5);
+        v += 0.5 * (a + an) * ds;
+        if (uShowDisk > 0.5 && (x.y > 0.0) != (xn.y > 0.0)) {
+            vec3 hit = mix(x, xn, x.y / (x.y - xn.y));
+            float al;
+            vec3 e = diskEmission(hit, normalize(v), al);
+            col += trans * e * al;
+            trans *= 1.0 - al;
+            if (trans < 0.02) { done = true; break; }
+        }
+        x = xn;
+        a = an;
+    }
+    // Filmic tone map, then gamma.
+    col = vec3(1.0) - exp(-col * 1.25);
+    FragColor = vec4(pow(col, vec3(1.0 / 2.2)), 1.0);
 }
 )";
 
@@ -866,6 +1049,8 @@ void Renderer::shutdown() {
         if (m_cloudVao[i]) glDeleteVertexArrays(1, &m_cloudVao[i]);
     }
     if (m_cloudShader) glDeleteProgram(m_cloudShader);
+    if (m_blackHoleShader) glDeleteProgram(m_blackHoleShader);
+    if (m_blackHoleVao) glDeleteVertexArrays(1, &m_blackHoleVao);
     glDeleteBuffers(1, &m_ringVbo);
     glDeleteVertexArrays(1, &m_ringVao);
     glDeleteProgram(m_ringShader);
@@ -1147,9 +1332,10 @@ void Renderer::drawScratchLines(const glm::mat4& viewProj, const std::vector<glm
 }
 
 void Renderer::uploadPointCloud(int slot, const std::vector<glm::vec3>& positions, const std::vector<glm::vec4>& rgba,
-                                const std::vector<float>& sizes) {
+                                const std::vector<float>& sizes, const std::vector<glm::vec2>& params) {
     if (slot < 0 || slot >= kMaxPointClouds) return;
-    if (positions.size() != rgba.size() || positions.size() != sizes.size()) {
+    if (positions.size() != rgba.size() || positions.size() != sizes.size() ||
+        (!params.empty() && params.size() != positions.size())) {
         Log::Warn("renderer", "uploadPointCloud: mismatched array sizes, ignoring.");
         return;
     }
@@ -1160,25 +1346,29 @@ void Renderer::uploadPointCloud(int slot, const std::vector<glm::vec3>& position
         glGenBuffers(1, &m_cloudVbo[slot]);
     }
     std::vector<float> interleaved;
-    interleaved.reserve(positions.size() * 8);
+    interleaved.reserve(positions.size() * 10);
     for (size_t i = 0; i < positions.size(); ++i) {
+        const glm::vec2 pr = params.empty() ? glm::vec2(0.0f) : params[i];
         interleaved.insert(interleaved.end(), {positions[i].x, positions[i].y, positions[i].z, rgba[i].r, rgba[i].g, rgba[i].b,
-                                               rgba[i].a, sizes[i]});
+                                               rgba[i].a, sizes[i], pr.x, pr.y});
     }
     glBindVertexArray(m_cloudVao[slot]);
     glBindBuffer(GL_ARRAY_BUFFER, m_cloudVbo[slot]);
     glBufferData(GL_ARRAY_BUFFER, interleaved.size() * sizeof(float), interleaved.data(), GL_STATIC_DRAW);
     glEnableVertexAttribArray(0);
-    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 8 * sizeof(float), (void*)0);
+    glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, 10 * sizeof(float), (void*)0);
     glEnableVertexAttribArray(1);
-    glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, 8 * sizeof(float), (void*)(3 * sizeof(float)));
+    glVertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, 10 * sizeof(float), (void*)(3 * sizeof(float)));
     glEnableVertexAttribArray(2);
-    glVertexAttribPointer(2, 1, GL_FLOAT, GL_FALSE, 8 * sizeof(float), (void*)(7 * sizeof(float)));
+    glVertexAttribPointer(2, 1, GL_FLOAT, GL_FALSE, 10 * sizeof(float), (void*)(7 * sizeof(float)));
+    glEnableVertexAttribArray(3);
+    glVertexAttribPointer(3, 2, GL_FLOAT, GL_FALSE, 10 * sizeof(float), (void*)(8 * sizeof(float)));
     glBindVertexArray(0);
     m_cloudCount[slot] = static_cast<GLsizei>(positions.size());
 }
 
-void Renderer::renderPointCloud(int slot, const glm::mat4& viewProj, float sizeScale, float alphaScale, bool additive) {
+void Renderer::renderPointCloud(int slot, const glm::mat4& viewProj, float sizeScale, float alphaScale, bool additive,
+                                const CloudMotion& m) {
     if (slot < 0 || slot >= kMaxPointClouds || m_cloudCount[slot] == 0 || alphaScale <= 0.0f) return;
     glDisable(GL_DEPTH_TEST);
     if (additive) glBlendFunc(GL_SRC_ALPHA, GL_ONE);
@@ -1186,9 +1376,43 @@ void Renderer::renderPointCloud(int slot, const glm::mat4& viewProj, float sizeS
     glUniformMatrix4fv(glGetUniformLocation(m_cloudShader, "uViewProj"), 1, GL_FALSE, &viewProj[0][0]);
     glUniform1f(glGetUniformLocation(m_cloudShader, "uSizeScale"), sizeScale);
     glUniform1f(glGetUniformLocation(m_cloudShader, "uAlpha"), alphaScale);
+    glUniform1f(glGetUniformLocation(m_cloudShader, "uTimeMyr"), m.timeMyr);
+    glUniform2f(glGetUniformLocation(m_cloudShader, "uCenter"), m.centerXPc, m.centerZPc);
+    glUniform3f(glGetUniformLocation(m_cloudShader, "uCurve"), m.v0Kms, m.slopeKmsPerKpc, m.coreRadiusPc);
+    glUniform3f(glGetUniformLocation(m_cloudShader, "uPattern"), m.armOmega, m.barOmega, m.youngLifeMyr);
     glBindVertexArray(m_cloudVao[slot]);
     glDrawArrays(GL_POINTS, 0, m_cloudCount[slot]);
     glBindVertexArray(0);
     if (additive) glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glEnable(GL_DEPTH_TEST);
+}
+
+void Renderer::renderBlackHole(const BlackHoleParams& p) {
+    if (!m_blackHoleShader) {
+        m_blackHoleShader =
+            linkProgram(compileShader(GL_VERTEX_SHADER, kBlackHoleVS), compileShader(GL_FRAGMENT_SHADER, kBlackHoleFS));
+        glGenVertexArrays(1, &m_blackHoleVao);
+    }
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_BLEND);
+    glUseProgram(m_blackHoleShader);
+    auto u3 = [&](const char* n, const glm::vec3& v) { glUniform3f(glGetUniformLocation(m_blackHoleShader, n), v.x, v.y, v.z); };
+    auto u1 = [&](const char* n, float v) { glUniform1f(glGetUniformLocation(m_blackHoleShader, n), v); };
+    u3("uCamPos", p.camPos);
+    u3("uCamRight", p.camRight);
+    u3("uCamUp", p.camUp);
+    u3("uCamFwd", p.camForward);
+    u1("uTanHalfFov", p.tanHalfFov);
+    u1("uAspect", p.aspect);
+    u1("uTime", p.timeRs);
+    u1("uDiskIn", p.diskInner);
+    u1("uDiskOut", p.diskOuter);
+    u1("uDoppler", p.doppler ? 1.0f : 0.0f);
+    u1("uShowDisk", p.showDisk ? 1.0f : 0.0f);
+    glUniform1i(glGetUniformLocation(m_blackHoleShader, "uMaxSteps"), p.maxSteps);
+    glBindVertexArray(m_blackHoleVao);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glBindVertexArray(0);
+    glEnable(GL_BLEND);
     glEnable(GL_DEPTH_TEST);
 }

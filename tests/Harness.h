@@ -33,4 +33,7 @@ inline const PlanetRecord& solPlanet(const std::vector<PlanetRecord>& sol, const
 void testEngineering(); // test_engineering.cpp: replay, formatting, sky, config, logging
 void testHorizons(); // test_horizons.cpp: ephemeris vs JPL Horizons DE441
 void testLambert(); // test_lambert.cpp: Lambert solver, porkchop, gravity assists
-void testGalaxy(); // test_galaxy.cpp: Milky Way map coordinates, hosts, model
+void testGalaxy();
+void testNBody();
+void testPhases();
+void testBlackHole(); // test_nbody.cpp: Sgr A* light bending // test_nbody.cpp: exoplanet orbital phases // test_nbody.cpp: N-body ephemeris vs Horizons (run last: it starts the shared table) // test_galaxy.cpp: Milky Way map coordinates, hosts, model

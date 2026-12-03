@@ -1,11 +1,11 @@
 # Build, validate, package and (on version tags) release ExoSim.
 #
 #   push to master or main / PR  -> static analysis, validate, build a downloadable package (artifact)
-#   push a tag like v0.8.0       -> the same, then publish a GitHub Release with the zip
+#   push a tag like v0.9.0       -> the same, then publish a GitHub Release with the zip
 #   manual run (Actions tab)     -> same as a push to main
 #
 # To release:  bump VERSION in CMakeLists.txt, add a "## x.y.z" section to
-# CHANGELOG.md, commit, then:  git tag v0.8.0 && git push origin v0.8.0
+# CHANGELOG.md, commit, then:  git tag v0.9.0 && git push origin v0.9.0
 
 name: Build, test & release
 

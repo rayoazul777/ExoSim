@@ -16,3 +16,4 @@ void DrawSessionControls(AppContext& ctx); // record / replay status
 void ComputePorkchopFor(AppContext& ctx); // fills the porkchop grid for the chosen target
 void DrawGalaxyPanel(AppContext& ctx); // Milky Way map: layers, search, selected host
 void OpenGalaxyMap(AppContext& ctx); // switch to the map, selecting the current system's host
+void DrawBlackHolePanel(AppContext& ctx); // Sgr A* close-up: facts, toggles, honesty note
